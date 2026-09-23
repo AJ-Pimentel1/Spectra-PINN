@@ -60,6 +60,23 @@ resolution, and radioactive decay behavior), rather than learning
 purely from data. Model architecture and training details are still
 being worked out and will be documented here as they're decided.
 
+## Environment Setup
+
+Dependencies are managed with conda/mamba via `environment.yml` in the
+repo root.
+
+```bash
+mamba env create -f environment.yml
+mamba activate spectra-pinn
+```
+
+If `environment.yml` changes later (new dependency added), update your
+existing environment instead of recreating it:
+
+```bash
+mamba env update -f environment.yml --prune
+```
+
 ## Key Dates
 
 | Milestone | Date |
