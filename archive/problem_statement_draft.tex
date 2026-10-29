@@ -1,0 +1,126 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{times}
+
+\title{Problem Statement: Isotope Identification and Quantification\\
+from Simulated Post-Detonation Gamma Spectra}
+\author{Draft}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Background and Motivation}
+
+Following a nuclear detonation, the fissile material in the device (typically
+plutonium or highly enriched uranium) undergoes fission, splitting into a wide
+range of lighter \emph{fission product} isotopes. This process follows
+well-characterized nuclear physics, but plutonium- and uranium-based devices
+produce fission product mixtures, together with residual parent material and
+its decay progeny, that are often quite similar to one another. When
+comparing hundreds of field or simulated samples, the differences between a
+plutonium event and a uranium event can be subtle, making manual
+identification difficult and motivating a data-driven approach.
+
+This project uses a synthetic dataset simulating a 10-kiloton fission
+detonation, generated separately for a plutonium device and a uranium-235
+device. As the resulting radioactive plume travels downwind, measurements are
+taken at multiple points along its path, at multiple times after the event,
+to characterize what isotopes are present and how their signatures evolve in
+space and time.
+
+The measurement technique is \textbf{gamma spectrometry}: as isotopes decay,
+they emit gamma rays at energies characteristic of the emitting nuclide. A
+detector records the number of photons observed at each energy, producing a
+\emph{spectrum} --- a two-column table of energy (keV) versus counts, where
+the count value reflects how many times a photon of that energy was recorded.
+Because each isotope has a distinctive pattern of emission energies, the
+shape of a spectrum encodes which isotopes are present and in what relative
+abundance, provided that pattern can be reliably extracted from the data.
+
+\section{Data Description}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Scenarios:} Two source materials --- plutonium (Pu) and
+  uranium-235 (U235) --- each dispersed by an actual fission-yield
+  detonation, giving fresh fission-product fallout in addition to residual
+  parent material.
+
+  \item \textbf{Sampling geometry:} Spectra are collected at 20 downwind
+  distances along the plume axis, at 33 times after the event (6--36 hours,
+  plus 72 and 96 hours), and at 10 source-to-detector distances, capturing
+  how the observed isotope mixture changes with position, decay time, and
+  counting geometry.
+
+  \item \textbf{Detectors:} Three detector types spanning a range of energy
+  resolutions:
+  \begin{itemize}
+    \item NaI (sodium iodide) --- lowest resolution,
+    \item CZT (cadmium zinc telluride) --- intermediate resolution,
+    \item HPGe (high-purity germanium) --- highest resolution.
+  \end{itemize}
+  Resolution determines how well closely-spaced isotope emission lines can be
+  distinguished from one another in a recorded spectrum.
+
+  \item \textbf{Realistic augmentations:} To mimic imperfections of
+  real-world field detectors, each base spectrum is augmented in four ways:
+  \begin{enumerate}
+    \item \textbf{Gain shift} --- a 0.2--2\% stretch of the energy axis,
+    simulating calibration drift from prolonged detector operation;
+    \item \textbf{Low-energy masking} --- zeroing counts below a threshold
+    (e.g., 0--20 or 0--30 keV depending on detector), simulating detector
+    housing that blocks low-energy signals;
+    \item \textbf{Poisson noise} --- redrawing counts from a Poisson
+    distribution, since radioactive decay is an inherently stochastic
+    (Poisson) process, adding realistic statistical noise;
+    \item \textbf{Resolution degradation} --- peak broadening (up to roughly
+    2\%) simulating a detector losing energy resolution over time or with
+    environmental exposure.
+  \end{enumerate}
+
+  \item \textbf{Ground truth:} A companion CSV file gives the true isotope
+  composition (identities and concentrations/count contributions) underlying
+  each simulated spectrum, enabling supervised training and evaluation.
+\end{itemize}
+
+\section{Problem Statement}
+
+To help rapidly determine which isotopes are present in a fission product spectra and know their relative activities, the following is proposed:
+
+\begin{quote}
+\emph{Given an observed gamma-ray spectrum (energy vs.\ counts), determine
+which isotopes are present and in what quantity/concentration they
+contributed to that spectrum.}
+\end{quote}
+
+Formally, each observed spectrum is treated as arising from a combination of
+per-isotope reference spectra, each scaled by that isotope's underlying
+count-rate contribution, plus detector- and environment-driven distortions
+(gain shift, low-energy cutoff, Poisson noise, resolution loss). The task is
+to invert this process: given only the observed (possibly augmented) spectrum
+as input, recover the vector of isotope identities and their
+concentrations/abundances that produced it. Ground-truth isotope
+compositions from the accompanying CSV file are available for training and
+evaluation, framing this as a supervised learning problem in which the
+model's target is a per-isotope quantity vector rather than a single
+device-level class label.
+
+A binary plutonium-vs-uranium classification is best understood as a
+downstream summary of this finer-grained output (e.g., certain isotopes or
+isotope ratios being indicative of one device type over the other), rather
+than as the end goal itself. Success on the isotope-level task should imply
+success on the coarser binary task, but not vice versa.
+
+Ultimately, a model trained and validated on this simulated dataset --- across
+its full range of detectors, distances, times, and augmentations --- is
+intended to generalize to non-simulated, real-world field measurements, where
+it would be used to back-calculate the isotopic content of an unknown sample
+directly from its measured spectrum.
+
+
+\end{document}
