@@ -32,11 +32,9 @@ LINE_COLORS = {"U": "C1", "Pu": "C0"}
 
 
 def lines_for(material):
-    """Lines to mark: a Pu sample shows only Pu lines (plus the shared x-ray band); a U sample shows all,
-    since an absent Pu line is also evidence for U."""
-    if material == "Pu":
-        return {name: line for name, line in KNOWN_LINES.items() if not name.startswith("U-")}
-    return KNOWN_LINES
+    """Lines to mark: only the sample's own material's lines (plus the shared Pu/U x-ray band)."""
+    other = "U-" if material == "Pu" else "Pu-"
+    return {name: line for name, line in KNOWN_LINES.items() if not name.startswith(other)}
 
 
 def load_detector(detector):
@@ -83,7 +81,7 @@ def plot_count(count_id, by_detector, spectra, energy):
                      f"attribution on marked line windows {line_share:.2f}", fontsize=9, loc="left")
 
     axes[-1, 0].set(xlim=X_RANGE_KEV, xlabel="energy (keV)")
-    dashed = "Pu-239 lines (blue)" if first["material"] == "Pu" else "Pu-239 (blue) and U-235 (orange) lines"
+    dashed = "Pu-239 lines (blue)" if first["material"] == "Pu" else "U-235 line (orange)"
     fig.suptitle(f"Count {count_id}: {first['material']}, {first['phase']}-burst  "
                  f"\ngrey: spectrum (log); red: Grad-CAM++ attribution (linear); green: line windows; "
                  f"dashed: {dashed}; shaded left: below cutoff", fontsize=9)

@@ -1,5 +1,5 @@
 # Fdb version 4
-["pdflatex"] 1793640685.42001 "project_milestone.tex" "project_milestone.pdf" "project_milestone" 1793640685.70594 0
+["pdflatex"] 1793641524.26342 "project_milestone.tex" "project_milestone.pdf" "project_milestone" 1793641524.56958 0
   "/Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/enc/dvips/base/8r.enc" 1770143814.87894 4850 80dc9bab7f31fb78a000ccfed0e27cab ""
   "/Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/tfm/adobe/times/ptmb7t.tfm" 1770143813.49153 2172 fd0c924230362ff848a33632ed45dc23 ""
   "/Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/tfm/adobe/times/ptmb8r.tfm" 1770143813.4862 4524 6bce29db5bc272ba5f332261583fee9c ""
@@ -95,10 +95,10 @@
   "/Users/adrianpimentel/Library/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1771882732 593527 bae63d0266d9467cbb5c9294c5b4f845 ""
   "/Users/adrianpimentel/Library/TinyTeX/texmf-var/web2c/pdftex/pdflatex.fmt" 1771882747 2292597 9863219771db2b24b96d89de8921dd7f ""
   "/Users/adrianpimentel/Library/TinyTeX/texmf.cnf" 1770143812.23027 637 edd806fb06a89761a6034e1968af9017 ""
-  "figures/attribution_U_s15.png" 1793639038.04731 169454 2fd864503892670d002ac21dc62c7dc3 ""
-  "project_milestone.aux" 1793640685.67678 2604 24bb140e2ff8f32ae898c1abedf85568 "pdflatex"
-  "project_milestone.out" 1793640685.67715 822 05059177035144653bbf6be3839266da "pdflatex"
-  "project_milestone.tex" 1793640684.96729 13492 e2697e4bd4c4b8baee4ba6ebcc551c37 ""
+  "figures/attribution_U_s15.png" 1793641518.71572 159459 4866dcadb5c35a924807a150e6f25b41 ""
+  "project_milestone.aux" 1793641524.53879 2538 8d3b4968edfa879d8199ffb2d1119f06 "pdflatex"
+  "project_milestone.out" 1793641524.53935 822 05059177035144653bbf6be3839266da "pdflatex"
+  "project_milestone.tex" 1793641523.81387 13459 85b41ba8c966ae66ddd1401bf1829e8f ""
   (generated)
   "project_milestone.aux"
   "project_milestone.log"

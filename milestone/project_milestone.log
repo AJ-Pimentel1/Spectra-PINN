@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025) (preloaded format=pdflatex 2026.2.23)  2 NOV 2026 12:31
+This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025) (preloaded format=pdflatex 2026.2.23)  2 NOV 2026 12:45
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -374,13 +374,13 @@ Package rerunfilecheck Info: File `project_milestone.out' has not changed.
 Here is how much of TeX's memory you used:
  10609 strings out of 469453
  163175 string characters out of 5466169
- 588307 words of memory out of 5000000
+ 588274 words of memory out of 5000000
  39134 multiletter control sequences out of 15000+600000
  651580 words of font info for 93 fonts, out of 8000000 for 9000
  36 hyphenation exceptions out of 8191
- 75i,13n,79p,483b,453s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 75i,13n,79p,450b,453s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></Users/adrianpimentel/Library/TinyTeX/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on project_milestone.pdf (4 pages, 279551 bytes).
+Output written on project_milestone.pdf (4 pages, 273330 bytes).
 PDF statistics:
  112 PDF objects out of 1000 (max. 8388607)
  83 compressed objects within 1 object stream
