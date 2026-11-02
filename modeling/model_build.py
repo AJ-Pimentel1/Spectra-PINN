@@ -50,10 +50,14 @@ def init_path(model_name):
     return CHECKPOINT_DIR / f"{model_name}_cnn_init.keras"
 
 
-def build_model(model_name):
-    """Functional CNN with one sigmoid output per head in TASKS[model_name]."""
+def build_model(model_name, with_detector=True):
+    """Functional CNN with one sigmoid output per head in TASKS[model_name].
+
+    with_detector=False drops the detector one-hot input, for models trained on a single
+    detector (train_single.py); the model then takes only {"spectrum": ...}.
+    """
     spectrum = keras.Input(shape=(N_ENERGY_BINS, 1), name="spectrum")
-    detector = keras.Input(shape=(N_DETECTORS,), name="detector")
+    inputs = {"spectrum": spectrum}
 
     x = layers.Normalization(axis=None, name="normalization")(spectrum)
     for i, channels in enumerate(CONV_CHANNELS):
@@ -65,13 +69,15 @@ def build_model(model_name):
             x = layers.MaxPooling1D(2, name=f"pool{i + 1}")(x)
 
     x = layers.GlobalAveragePooling1D(name="gap")(x)
-    x = layers.Concatenate(name="with_detector")([x, detector])
+    if with_detector:
+        inputs["detector"] = keras.Input(shape=(N_DETECTORS,), name="detector")
+        x = layers.Concatenate(name="with_detector")([x, inputs["detector"]])
     x = layers.Dense(DENSE_UNITS, activation="relu", name="dense")(x)
     x = layers.Dropout(DROPOUT, name="dropout")(x)
 
     heads = TASKS[model_name]
     outputs = {head: layers.Dense(1, activation="sigmoid", name=head)(x) for head in heads}
-    model = keras.Model(inputs={"spectrum": spectrum, "detector": detector}, outputs=outputs,
+    model = keras.Model(inputs=inputs, outputs=outputs,
                         name=f"{model_name}_cnn")
 
     model.compile(

@@ -1,0 +1,204 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{times}
+\usepackage{titlesec}
+
+\hypersetup{hidelinks}
+\titlespacing*{\section}{0pt}{1.2ex plus .2ex minus .2ex}{0.6ex}
+\linespread{0.98}
+
+\title{Borrowing Resolution: Cross-Detector Contrastive Alignment\\
+for Physically Grounded Plutonium--Uranium Classification}
+\author{Jieru Chen \and AJ Pimentel}
+\date{November 1, 2026}
+
+\begin{document}
+\maketitle
+\vspace{-4ex}
+
+\section{Motivation}
+
+A gamma spectrometer records how many photons arrive at each energy, producing a
+\emph{spectrum}: counts versus energy (keV). Each radioactive isotope emits gamma rays at
+characteristic energies, so the positions and heights of a spectrum's peaks identify what is
+present. Detectors differ sharply in how clearly they show those peaks. Sodium iodide (NaI)
+detectors are inexpensive and widely deployed in the field, but their peaks are broad and
+overlapping. Cadmium zinc telluride (CZT) detectors are intermediate. High-purity germanium
+(HPGe) detectors resolve peaks roughly thirty times more sharply than NaI, but are costly and
+largely confined to laboratories.
+
+Distinguishing plutonium from uranium turns out to be easy for a neural network. In
+preliminary work, a one-dimensional convolutional neural network (CNN) reached 95--100\% test
+accuracy within ten epochs, and the fraction of a spectrum's counts in a single energy window
+(375--414~keV, containing two strong plutonium-239 lines) separates the two materials with one
+threshold at 100\% accuracy on NaI and 98.9\% on CZT. A shuffled-label control confirmed that
+this accuracy is genuine rather than a pipeline artifact (test area under the ROC curve of
+0.50, i.e.\ chance, when training labels were randomly permuted).
+
+Because accuracy is already at its ceiling, the interesting question is not \emph{whether}
+a model classifies correctly but \emph{why}. A model can reach perfect accuracy by relying on
+features with no physical meaning, such as counting noise or the time at which a sample
+happened to be measured, and such a model may fail without warning on new data. We ask two
+questions:
+\begin{enumerate}[nosep]
+  \item Do CNNs trained on a single detector base their predictions on physically meaningful
+        spectral features, and do models trained on different detectors rely on the same
+        features?
+  \item Can a NaI model be made to rely on more meaningful features, and predict with
+        better-founded confidence, by aligning it during training with a model trained on a
+        higher-resolution detector, while still needing only a NaI spectrum at prediction time?
+\end{enumerate}
+
+\section{Data}
+
+We use measured spectra collected in a laboratory at the Georgia Institute of Technology and
+provided by our collaborator. Plutonium-239 and uranium-235 samples were irradiated in a
+single burst and counted repeatedly over the following three days; each sample was also
+counted before irradiation. Every count was recorded on two or three detectors at once, which
+gives us matching spectra of the same physical sample at the same moment, differing only in
+how each detector responds (Table~\ref{tab:data}).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccl}
+\toprule
+ & NaI & CZT & HPGe & Pairing across detectors \\
+\midrule
+Plutonium-239 & 116 & 116 & 15 & \\
+Uranium-235   & 78  & 78  & 12 & \\
+\midrule
+Total         & 194 & 194 & 27 & 194 exact NaI--CZT pairs; 25 HPGe matches \\
+\bottomrule
+\end{tabular}
+\caption{Measurements per detector. NaI and CZT were read out by the same digitizer with
+identical start and stop times, giving exact pairs. HPGe used a separate clock and different
+count lengths; 25 of its 27 measurements fall within 14 minutes (midpoint to midpoint) of a
+NaI/CZT count in the same session and are treated as approximate matches.}
+\label{tab:data}
+\end{table}
+
+All spectra are rebinned onto a common 1024-bin energy grid (30--2500~keV; some detectors give
+unreliable readings above 2500~keV), and everything below 170~keV is removed for every detector, because the plutonium samples contain
+americium-241, whose 59.5~keV line otherwise dominates the low-energy channels. The cutoff is
+set by NaI, whose broad americium peak extends furthest; using one cutoff for all detectors
+means every model sees the same 170--2500~keV range, so their features and explanations can
+be compared and aligned directly. Each measurement also has 30 \emph{augmented copies}, used only for
+training: modified versions of the spectrum that imitate detector imperfections (gain drift,
+Poisson resampling of the counts, and resolution broadening, ten copies each). The dataset's
+fourth augmentation, which masks low-energy channels, is not used, since that region is
+already removed.
+
+\section{Proposed Method}
+
+\textbf{Stage 1: Single-detector baselines.} We train three CNNs with identical architecture,
+one per detector, each seeing only its own detector's spectra. Each CNN consists of four
+convolutional blocks followed by a fully connected layer; we call the network up to and
+including that layer the \emph{encoder}, which maps a spectrum $x$ to a 64-dimensional
+feature vector $z = f(x)$. A final layer maps $z$ to the predicted probability that the
+sample is uranium rather than plutonium. For each model we compute Grad-CAM++\footnote{A.
+Chattopadhay, A. Sarkar, P. Howlader, and V. N. Balasubramanian, ``Grad-CAM++: Generalized
+gradient-based visual explanations for deep convolutional networks,'' \emph{WACV}, 2018.}
+attribution maps, which estimate how much each energy region contributed to a prediction,
+and we record the distribution of predicted probabilities as a measure of the model's
+confidence. Because the HPGe model has only 27 measurements, its results are reported as
+exploratory.
+
+\textbf{Stage 2: Cross-detector alignment.} A higher-resolution detector serves as a
+\emph{teacher} for NaI. The teacher's encoder, trained in Stage~1, is frozen. A new NaI
+encoder is then trained with two objectives: classify correctly, and produce feature vectors
+close to the teacher's feature vectors for the same physical count. The second objective is
+a \emph{contrastive loss}, which pulls the features of matching spectra together and pushes
+non-matching ones apart. We use InfoNCE\footnote{A. van den Oord, Y. Li, and O. Vinyals,
+``Representation learning with contrastive predictive coding,'' arXiv:1807.03748, 2018.}.
+For a NaI spectrum $x_i$ in a training batch, its \emph{positive} is the teacher's feature
+vector $z_i^{T}$ for the same count, and the teacher's feature vectors for the other counts in
+the batch are \emph{negatives}. With $\mathrm{sim}(a, b)$ the cosine similarity between two
+vectors and $\tau$ a temperature that sets how sharply similarities are compared,
+\begin{equation*}
+\mathcal{L}_{\text{InfoNCE}} = -\frac{1}{N}\sum_{i=1}^{N}
+\log \frac{\exp\!\big(\mathrm{sim}(z_i, z_i^{T})/\tau\big)}
+{\sum_{j=1}^{N} \exp\!\big(\mathrm{sim}(z_i, z_j^{T})/\tau\big)}.
+\end{equation*}
+Consecutive counts of the same sample, taken minutes apart, are nearly identical, so counts
+from the same session within a short time window are excluded from each other's negatives.
+The NaI model is trained on
+\begin{equation*}
+\mathcal{L} = \mathcal{L}_{\text{classification}} + \lambda\,\mathcal{L}_{\text{InfoNCE}},
+\end{equation*}
+where $\lambda \ge 0$ is a weight that sets how strongly the NaI model is pushed toward the
+teacher's features relative to classifying correctly. Setting $\lambda = 0$ recovers the
+Stage~1 NaI baseline. We will compare $\lambda \in \{0, 0.1, 0.5, 1\}$. The teacher is used
+only during training; at prediction time the aligned model needs only a NaI spectrum.
+
+CZT is the primary teacher, because it has 194 exact pairs with NaI and substantially better
+resolution. HPGe, with the best resolution but only 25 approximate pairs, is an extension.
+
+\textbf{Stage 3: Before-and-after comparison.} We repeat the Stage~1 analysis (Grad-CAM++
+maps and confidence distributions) on the aligned NaI models and compare them with the
+unaligned NaI baseline and with the teacher.
+
+\section{Evaluation}
+
+The data are split 70/15/15 into training, validation, and test sets by physical count, so
+that all detectors' recordings of one count fall in the same set. Each condition is trained
+with 3--5 random seeds, and differences are reported relative to the spread across seeds.
+\begin{enumerate}[nosep]
+  \item \textbf{Physical grounding of attributions.} Before inspecting any maps, we define the
+        known lines above the cutoff: uranium-235 at 186~keV and plutonium-239 at 375 and
+        414~keV. We report the
+        fraction of Grad-CAM++ attribution that falls within one resolution width of these
+        lines, compared with the fraction expected by chance. Attribution concentrated outside
+        them is our operational definition of a physically implausible explanation.
+  \item \textbf{Cross-detector agreement.} For each matching pair of spectra, the correlation
+        between the two models' attributions, summed within the line windows above, so that
+        differences in peak width between detectors do not dominate.
+  \item \textbf{Confidence and calibration.} The distribution of predicted probabilities on the
+        test set, and the \emph{expected calibration error}: how far the model's stated
+        confidence is from its actual accuracy (a model that says ``90\%'' should be right
+        90\% of the time). Higher confidence counts as an improvement only if calibration does
+        not worsen.
+  \item \textbf{Accuracy (sanity check).} Plutonium/uranium accuracy, F1 score, and area under
+        the ROC curve, to confirm that alignment does not harm classification.
+\end{enumerate}
+Our hypotheses are that (H1) single-detector models place substantial attribution outside
+known lines and disagree with one another; (H2) alignment with a higher-resolution teacher
+increases the share of NaI attribution on known lines and its agreement with the teacher; and
+(H3) aligned NaI models are more confident without becoming worse calibrated.
+
+\section{Risks}
+
+\begin{itemize}[nosep]
+  \item \textbf{The premise may not hold.} Because one energy window already separates the
+        materials, single-detector models may already attend to the correct lines, leaving
+        little to improve. Stage~1 tests this first; if baseline explanations are already
+        well grounded, we will report that finding and focus on cross-detector agreement and
+        calibration.
+  \item \textbf{Confidence may already be saturated.} On an easy task, baseline predicted
+        probabilities may sit near 1.0, leaving little room to increase. Calibration and the
+        attribution measures do not depend on this.
+  \item \textbf{Alignment may be achieved through decay stage.} Plutonium and uranium were
+        counted in alternating time windows, and matching a NaI count to its CZT partner is
+        easiest by recognizing how far the sample has decayed. Attribution shifting toward
+        short-lived fission-product lines would indicate this.
+  \item \textbf{Small test sets.} With about 30 NaI and 30 CZT test spectra, and only a few for
+        HPGe, small differences cannot be distinguished from seed-to-seed variation; multiple
+        seeds address this in part.
+\end{itemize}
+
+\section{Timeline and Division of Labor}
+
+By the milestone report (November 3) we will have trained the single-detector baselines and
+produced their first Grad-CAM++ maps and confidence distributions. In November we will
+implement and tune the alignment stage, and in December complete the comparison and write-up.
+AJ will lead data preparation and method implementation. Jieru will lead problem formulation,
+literature review, and a portion of the writing. We will jointly review all work throughout
+the project and revise this division of labor as needed.
+
+\end{document}

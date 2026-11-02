@@ -1,0 +1,35 @@
+{
+  "NaI": {
+    "n_test": 29,
+    "line_share_mean": 0.25563880801200867,
+    "line_share_by_predicted_class": {
+      "Pu": 0.3417578637599945,
+      "U": 0.11471671611070633
+    },
+    "chance_share": 0.06528497409326425,
+    "enrichment": 3.915737297326799,
+    "peak_attribution_kev_median": 320.6591796875
+  },
+  "CZT": {
+    "n_test": 29,
+    "line_share_mean": 0.1397472620010376,
+    "line_share_by_predicted_class": {
+      "Pu": 0.1713239699602127,
+      "U": 0.08807626366615295
+    },
+    "chance_share": 0.035233160621761656,
+    "enrichment": 3.966356112676509,
+    "peak_attribution_kev_median": 282.0654296875
+  },
+  "HPGe": {
+    "n_test": 4,
+    "line_share_mean": 0.029274845495820045,
+    "line_share_by_predicted_class": {
+      "Pu": 0.029274845495820045,
+      "U": null
+    },
+    "chance_share": 0.024870466321243522,
+    "enrichment": 1.1770927459777645,
+    "peak_attribution_kev_median": 1121.4794921875
+  }
+}

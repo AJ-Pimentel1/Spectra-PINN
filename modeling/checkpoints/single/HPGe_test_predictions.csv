@@ -1,0 +1,5 @@
+path,count_id,material,phase,y_material,p_u
+Pu_post_HPGe_s14/base/Pu_post_HPGe_s14_n01_d43cm_c162.3min_t+25.35h_base.txt,s14_t+25.25,Pu,post,0.0,7.291244e-05
+Pu_pre_HPGe_s01/base/Pu_pre_HPGe_s01_n01_d23cm_c10.0min_t-03.33h_base.txt,s01_t-03.20,Pu,pre,0.0,3.837861e-08
+Pu_pre_HPGe_s01/base/Pu_pre_HPGe_s01_n02_d23cm_c10.0min_t-03.21h_base.txt,s01_t-03.20,Pu,pre,0.0,1.2494959e-11
+U_post_HPGe_s15/base/U_post_HPGe_s15_n01_d43cm_c833.6min_t+33.69h_base.txt,s15_t+33.49,U,post,1.0,4.096422e-06

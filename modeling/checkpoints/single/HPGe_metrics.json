@@ -1,0 +1,13 @@
+{
+  "n": 4,
+  "accuracy": 0.75,
+  "f1": 0.0,
+  "auc": 0.6666666666666667,
+  "ece": 0.24998074769973755,
+  "split_sizes": {
+    "train": 589,
+    "train_after_duplication": 620,
+    "val": 4,
+    "test": 4
+  }
+}

@@ -3,6 +3,7 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath}
 \usepackage{amssymb}
+\usepackage{booktabs}
 \usepackage{enumitem}
 \usepackage{hyperref}
 \usepackage{times}
@@ -12,10 +13,10 @@
 \titlespacing*{\section}{0pt}{1.2ex plus .2ex minus .2ex}{0.6ex}
 \linespread{0.98}
 
-\title{Project Proposal: Isotope Identification and Quantification\\
-from Simulated Post-Detonation Gamma Spectra}
+\title{Project Proposal: Identifying Fissile Material, Irradiation State,\\
+and Time Since Fission from Measured Gamma Spectra}
 \author{Jieru Chen \and AJ Pimentel}
-\date{\today}
+\date{October 12, 2026}
 
 \begin{document}
 \maketitle
@@ -23,120 +24,163 @@ from Simulated Post-Detonation Gamma Spectra}
 
 \section{Problem and Motivation}
 
-Following a nuclear detonation, the fissile material in the device (typically
-plutonium or highly enriched uranium) undergoes fission, splitting into a wide
-range of lighter \emph{fission product} isotopes. This process follows
-well-characterized nuclear physics, but plutonium- and uranium-based devices
-produce fission product mixtures, together with residual parent material and
-its decay progeny, that are often quite similar to one another. When
-comparing hundreds of field or simulated samples, the differences between a
-plutonium event and a uranium event can be subtle, making manual
-identification difficult and motivating a data-driven approach.
+When fissile material such as plutonium or uranium undergoes fission, it splits
+into a wide range of lighter \emph{fission product} isotopes whose radioactive
+decay emits gamma rays at energies characteristic of each nuclide. A gamma
+spectrometer records how many photons arrive at each energy, producing a
+\emph{spectrum}: a table of energy (keV) versus counts. In nuclear forensics and
+emergency response, three questions about such a sample matter immediately:
+\emph{what} material fissioned, \emph{whether} the sample has been through a
+fission event at all, and \emph{how long ago} that event occurred. Answering them
+by hand is slow and difficult, because the fission-product mixtures produced by
+different fissile materials are similar, and because the spectrum changes
+continuously as short-lived products decay away.
 
-This project uses a synthetic dataset simulating a 10-kiloton fission
-detonation, generated separately for a plutonium device and a uranium-235
-device. As the resulting radioactive plume travels downwind, measurements are
-taken at multiple points along its path, at multiple times after the event,
-to characterize what isotopes are present and how their signatures evolve in
-space and time.
+We propose to answer all three questions directly from measured spectra. Given
+a single gamma spectrum, our model will predict (1) the fissile material:
+plutonium-239, uranium-235, or neptunium-237; (2) whether the spectrum was taken
+before or after irradiation; and (3) for post-irradiation spectra, the time
+elapsed since the fission event.
 
-The measurement technique is \textbf{gamma spectrometry}: as isotopes decay,
-they emit gamma rays at energies characteristic of the emitting nuclide. A
-detector records the number of photons observed at each energy, producing a
-\emph{spectrum} --- a two-column table of energy (keV) versus counts, where
-the count value reflects how many times a photon of that energy was recorded.
-Because each isotope has a distinctive pattern of emission energies, the
-shape of a spectrum encodes which isotopes are present and in what relative
-abundance, provided that pattern can be reliably extracted from the data.
-
-There're some existing machine-learning approaches to this problem.
-Sandia National Laboratories' open-source PyRIID package\footnote{T. Morrow,
-N. Price, and T. McGuire, \emph{PyRIID v.2.0.0} [Computer software], Sandia
-National Laboratories, 2021. \url{https://doi.org/10.11578/dc.20221017.2}}
-includes a \emph{Label Proportion Estimator}, a neural network that predicts the
-proportion each isotope contributes to a spectrum. It is trained not only to
-match the true proportions but also to reconstruct the observed spectrum from
-reference spectra of the individual isotopes. A follow-up study,
-BALDR-Study-07.04\footnote{A. J. Van Omen, T. Morrow, C. Scott, and
-E. J. Leonard, ``Multilabel proportion prediction and out-of-distribution
+Existing machine-learning work in this area has focused on simulated data.
+Sandia National Laboratories' PyRIID package\footnote{T. Morrow, N. Price, and
+T. McGuire, \emph{PyRIID v.2.0.0} [Computer software], Sandia National
+Laboratories, 2021. \url{https://doi.org/10.11578/dc.20221017.2}} and the
+follow-up study BALDR-Study-07.04\footnote{A. J. Van Omen, T. Morrow, C. Scott,
+and E. J. Leonard, ``Multilabel proportion prediction and out-of-distribution
 detection on gamma spectra of short-lived fission products,'' \emph{Annals of
 Nuclear Energy}, vol.~208, Jul.\ 2024.
-\url{https://doi.org/10.1016/j.anucene.2024.110777}},
-applied this model to fission-product spectra and added a
-check for spectra unlike those seen in training. However, it was trained for
-a single scenario (a uranium-235 sample at one time after irradiation), and
-so it neither distinguishes plutonium from uranium nor follows how a spectrum
-changes as fission products decay.
+\url{https://doi.org/10.1016/j.anucene.2024.110777}} estimate isotope
+proportions from fission-product spectra, but were trained on simulated
+uranium-235 spectra at a single time after irradiation and a single detector.
+They therefore neither distinguish fissile materials nor track how a spectrum
+evolves with time. Our project works with real measurements and treats material,
+irradiation state, and elapsed time as joint prediction targets.
 
-\section{Data and Physics}
+\section{Data}
 
-We are using a dataset of simulated detonation spectra generated by
-\textbf{GADRAS} (Gamma Detector Response and Analysis Software), a
-proprietary radiation-transport and detector-response simulator. For each
-simulated detonation configuration, GADRAS produces a gamma-ray spectrum
-together with a ground-truth breakdown of the isotopes present, across three
-detector types of differing energy resolution (NaI, CZT, and HPGe). We are
-not collecting new experimental data ourselves; the simulated dataset was
-provided to us by our collaborator. The dataset used in BALDR-Study-07.04 was also generated with GADRAS, but only covers
-thermal U-235, 11 minutes after irradiation, one detector, and
-37 isotopes. Our broader coverage lets us study how spectra change over time
-and whether one model generalizes across detectors.
+We use measured spectra from an irradiation campaign at the Nevada National
+Security Site in September 2025, provided by our collaborator. Samples of
+Pu-239, U-235, and Np-237 were irradiated together in a single burst of the
+Godiva critical assembly at 16:32 on September 22, 2025, and counted
+repeatedly over the following three days. Each sample was also counted before
+the burst, giving matched pre-irradiation spectra. Every count was recorded
+simultaneously on three detectors of increasing energy resolution: sodium iodide
+(NaI), cadmium zinc telluride (CZT), and high-purity germanium (HPGe).
 
-The underlying measurement process is not governed by a single equation or
-system of equations we are solving directly (e.g., there is no PDE whose
-solution we are approximating). Rather, each spectrum arises from a largely
-linear physical mixing process: known per-isotope gamma emission lines,
-combined in proportion to how much of each isotope is present, convolved
-with a detector-specific resolution response, and corrupted by Poisson
-counting noise and other detector imperfections (gain drift, low-energy
-threshold effects). We intend to treat this mixing process as the
-"physics" to be respected by our models, rather than as a differential
-equation to be solved.
+We have prepared the data by assigning each spectrum the post-burst time at the
+midpoint of its count, using the campaign's measurement log, and by recording
+material, irradiation state, detector, counting distance, and count length in a
+single label file. Background and Cs-137 calibration spectra are retained but
+excluded from training. Table~\ref{tab:data} summarizes the trainable
+measurements. Each measurement is also supplied with 40 augmented copies (gain
+drift, low-energy threshold masking, Poisson resampling, and resolution
+broadening, ten each) that emulate detector imperfections.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccccc}
+\toprule
+ & \multicolumn{2}{c}{NaI / CZT (each)} & \multicolumn{2}{c}{HPGe} & Post-burst time range \\
+ & pre & post & pre & post & \\
+\midrule
+Pu-239 & 14 & 102 & 3 & 12 & 2.9--66 h \\
+U-235  & 12 & 66  & 2 & 10 & 2.2--71 h \\
+Np-237 & 10 & 10  & 1 & 2  & 1.9--2.2 h \\
+\bottomrule
+\end{tabular}
+\caption{Trainable measurements (before augmentation). Seven CZT U-235 base
+spectra are available only as augmented copies.}
+\label{tab:data}
+\end{table}
+
+The dataset has three properties that shape our design. First, it is small:
+roughly 460 independent measurements, since augmented copies are not independent
+samples. Second, consecutive counts of the same sample are nearly identical, so
+a random split would overstate performance; we must split by counting session.
+Third, it is imbalanced: all post-irradiation Np-237 spectra fall within one
+session about two hours after the burst, and U-235 has few spectra between 6
+and 24 hours.
+
+\section{Physics}
+
+A post-irradiation spectrum combines two kinds of signal. The first is the
+sample's own decay lines, present before and after irradiation (for example,
+Pu-239 at 129, 375, and 414~keV; U-235 at 186~keV; and the Np-237 daughter
+Pa-233 at 312~keV). The second is the fission-product lines created by the
+burst. Different fissile materials produce characteristically different
+fission-product yields (for instance, Ru-103 is produced at roughly twice the
+yield from Pu-239 fission as from U-235). Because each product decays with its
+own half-life, the relative intensities of these lines change over time and
+encode the elapsed time since fission. These line energies, yields, and
+half-lives give us an independent physical reference against which to check
+what a trained model has learned.
 
 \section{Proposed Method}
 
-We plan to begin by reproducing the small multilayer perceptron (MLP)
-architecture used in the benchmark implementations (PyRIID's Label
-Proportion Estimator, as used in BALDR-Study-07.04) as our baseline and benchmark,
-rather than adopting the existing codebases directly. From there, we intend
-to iterate: first scaling up to a larger MLP, then experimenting with a 1D
-convolutional neural network to see whether local structure in the spectrum
-(peak shapes) is better exploited by convolution than by a fully-connected
-architecture. Time permitting, we may also explore a transformer-based
-architecture.
+\textbf{Model.} We will train a single one-dimensional convolutional neural
+network with a shared encoder and three output heads: a three-way material
+classifier, a binary pre/post classifier, and a time regressor applied only to
+post-irradiation spectra. The time head will predict the logarithm of elapsed
+time, since the decay behavior that encodes time is roughly uniform on a log
+scale. We will train on all three detectors by rebinning each spectrum onto a
+common energy grid and providing the detector type as an additional input.
+Each spectrum will be normalized to unit total counts, so that the model cannot
+rely on overall count rate, which depends on counting distance and count length
+rather than on the sample itself. The augmented copies will be used only for
+training. All evaluation will use the unaugmented measurements.
 
-Unlike the benchmark models, each of which is trained for a single scenario
-and a single detector, we will train one model across both devices, all time
-points, and all three detectors. 
+\textbf{Baselines.} We will compare the shared model against (a) three
+separately trained single-task CNNs, to test whether learning the tasks jointly
+helps, and (b) a classical baseline that fits logistic regression and gradient
+boosting on peak areas at known fission-product and actinide line energies, to
+test whether a neural network improves on hand-chosen physical features.
 
-Independent of architecture, we plan to incorporate a physics-based
-reconstruction term into our loss function, following the approach used in
-the benchmark models: predicted isotope proportions are used to reconstruct
-a spectrum from a dictionary of per-isotope reference spectra, and the
-mismatch between this reconstruction and the actual observed spectrum is
-penalized directly, in addition to any loss computed on the predicted
-proportions themselves. We will also extend this reconstruction to account 
-for the detector effects. The model will additionally estimate a gain
-shift and a resolution broadening for each spectrum, and the reference
-spectra will be shifted and broadened accordingly before being compared with
-the observed spectrum.
+\textbf{Interpretability.} We will examine which spectral regions drive each
+prediction using Grad-CAM\footnote{R. R. Selvaraju \emph{et al.}, ``Grad-CAM:
+Visual explanations from deep networks via gradient-based localization,''
+\emph{ICCV}, 2017.} adapted to one-dimensional inputs. Because Grad-CAM
+resolution is limited by the coarsest convolutional layer, we will pair it with
+integrated gradients\footnote{M. Sundararajan, A. Taly, and Q. Yan, ``Axiomatic
+attribution for deep networks,'' \emph{ICML}, 2017.}, which attributes
+importance at the resolution of individual channels. We will then test whether
+highlighted regions actually drive predictions by occlusion: removing a single
+peak and measuring the change in output. Finally, we will check whether the
+material classifier relies on the samples' own actinide lines or on fission
+products, by retraining with the actinide line regions masked out. A model that
+still succeeds on the masked spectra must be using fission-product signatures,
+which is the harder and more forensically relevant capability.
 
 \section{Evaluation}
 
-Quantitatively, we plan to evaluate our models along three complementary
-axes: a cross-entropy loss to assess whether the correct isotopes are being
-identified as present or absent; a mean-squared-error loss to assess how
-accurately the relative quantity/percentage of each identified isotope is
-recovered; and a divergence-based term, such as Jensen-Shannon divergence,
-to assess how well a spectrum reconstructed from the predicted composition
-matches the original input spectrum.
+We will evaluate with leave-one-session-out cross-validation, so that no
+counting session contributes spectra to both training and testing. Np-237 has
+only one post-irradiation session, so for Np-237 we will hold out contiguous
+blocks of counts within that session and report its results separately.
 
-Qualitatively, we expect to produce figures comparing predicted versus
-ground-truth isotope composition for individual example spectra, as well as
-overlays of reconstructed versus observed spectra. We expect our models to
-be able to fairly accurately not only "unmix" a spectrum into its
-constituent isotopes, but also reconstruct the original spectrum from that
-predicted composition with low error.
+\begin{itemize}[nosep]
+  \item \textbf{Material:} accuracy, macro-averaged F1, and confusion matrices,
+        reported per detector.
+  \item \textbf{Pre/post:} accuracy and area under the ROC curve. We also check
+        whether this task is solved by counting distance alone, since pre-burst
+        samples were counted at different distances than post-burst samples.
+  \item \textbf{Time since fission:} mean absolute error in log-hours, and
+        accuracy when predictions are grouped into the bins $<$6~h, 6--24~h, and
+        24--72~h.
+  \item \textbf{Interpretability:} the fraction of attribution mass falling
+        within one resolution width of known fission-product and actinide lines,
+        compared with the fraction expected by chance, together with the
+        occlusion and actinide-masking results above.
+\end{itemize}
+
+We expect pre/post classification to be straightforward and material
+classification to be accurate on HPGe but harder on the lower-resolution NaI
+detector. We expect time estimation to be the most difficult task, particularly
+beyond 24 hours, where the short-lived products that change fastest have
+largely decayed. We will produce attribution maps overlaid on example spectra
+with known line energies marked, and plots of predicted versus true elapsed
+time.
 
 \section{Planned Division of Labor}
 

@@ -1,17 +1,24 @@
-name: spectra-pinn
+# On Apple-silicon Macs, create this as a native arm64 environment. An Intel (x86_64)
+# Python under Rosetta imports TensorFlow but hangs or crashes on its first op:
+#
+#   CONDA_SUBDIR=osx-arm64 mamba env create -f environment.yml
+#   mamba activate spectra-tf
+#   echo "subdir: osx-arm64" > "$CONDA_PREFIX/.condarc"   # keep later installs arm64
+name: spectra-tf
 channels:
   - conda-forge
-  - pytorch
 dependencies:
   - python=3.11
-  - numpy
+  - numpy>=1.26,<2.1  # TensorFlow 2.18 requires numpy < 2.1
   - scipy
   - pandas
+  - openpyxl
   - matplotlib
   - scikit-learn
   - h5py
-  - pytorch
   - jupyterlab
   - ipykernel
   - tqdm
   - pip
+  - pip:
+      - tensorflow==2.18.0

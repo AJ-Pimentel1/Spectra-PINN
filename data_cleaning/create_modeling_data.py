@@ -12,7 +12,7 @@ Input: godiva_labeled/, written by label_godiva.py. Every label is encoded in th
 
 Each .txt file has two tab-separated columns: energy (keV), counts. The detectors have
 different channel layouts, so every spectrum is rebinned onto one common energy grid
-(conserving counts), zeroed below a per-detector cutoff that removes the Am-241 region,
+(conserving counts), zeroed below one common cutoff that removes the Am-241 region,
 and then normalized to unit total counts.
 
 Output (next to godiva_labeled/):
@@ -49,17 +49,21 @@ TIME_BIN_NAMES = [name for _, _, name in TIME_BINS]
 
 # we need to create a common energy grid for all detectors, so we can train a single model on all of them.
 # The grid should be linear, because the detectors are linear, and it should cover the range of all detectors.
-# The NaI detector starts at ~28 keV and the CZT detector ends at ~2839 keV, so we will use that range.
+# The NaI detector starts at ~28 keV and the CZT detector ends at ~2839 keV. The grid stops at
+# 2500 keV: per our collaborator, some detectors give faulty readings above that, so everything
+# above 2500 keV is dropped.
 ENERGY_MIN_KEV = 30.0
-ENERGY_MAX_KEV = 2800.0
+ENERGY_MAX_KEV = 2500.0
 N_ENERGY_BINS = 1024
 LOG_SPACED_GRID = False
 
-# Pu samples carry Am-241, whose 59.5 keV line produces huge low-energy spikes. Each detector's
-# spectrum is zeroed below its cutoff (set by where that detector's Am-241 tail ends), and the
-# remaining bins are renormalized. The grid itself stays shared, so bin i is the same energy
-# for every detector.
-DETECTOR_MIN_KEV = {"HPGe": 64.0, "CZT": 121.0, "NaI": 170.0}
+# Pu samples carry Am-241, whose 59.5 keV line produces huge low-energy spikes. Every spectrum is
+# zeroed below one common cutoff and the remaining bins are renormalized, so all detectors cover
+# the same energy range (MIN_KEV to ENERGY_MAX_KEV) and their features can be aligned. The cutoff
+# is set by NaI, the detector whose Am-241 tail reaches highest (it ends near 170 keV; CZT's ends
+# near 121 keV and HPGe's near 64 keV). This removes the Pu-239 129 keV line and the Pu/U x-rays.
+MIN_KEV = 170.0
+DETECTOR_MIN_KEV = {detector: MIN_KEV for detector in DETECTORS}
 
 FILENAME_PATTERN = re.compile(
     r"^(?P<material>[A-Za-z0-9]+)_(?P<phase>pre|post)_(?P<detector>NaI|CZT|HPGe)"
@@ -148,7 +152,7 @@ def rebin_to_common_grid(energy_kev, counts, grid_edges_kev):
 
 
 def apply_low_energy_cutoff(counts, grid_edges_kev, detector):
-    """Zero every grid bin that starts below the detector's DETECTOR_MIN_KEV."""
+    """Zero every grid bin that starts below the cutoff (MIN_KEV, the same for every detector)."""
     cut_counts = counts.copy()
     cut_counts[grid_edges_kev[:-1] < DETECTOR_MIN_KEV[detector]] = 0.0
     return cut_counts
@@ -254,7 +258,7 @@ def main():
     print("\npost-burst base spectra by time bin:")
     post = base[base["phase"] == "post"]
     print(pd.crosstab(post["material"], post["time_bin"]).to_string())
-    print(f"\nlow-energy cutoffs (keV): {DETECTOR_MIN_KEV}")
+    print(f"\nlow-energy cutoff, all detectors: {MIN_KEV:g} keV")
     print("fraction of counts kept on the common grid after the cutoff, by detector:")
     print((base["grid_counts"] / base["total_counts"]).groupby(base["detector"], observed=True)
           .describe()[["min", "50%", "max"]].round(3).to_string())

@@ -65,9 +65,13 @@ being worked out and will be documented here as they're decided.
 Dependencies are managed with conda/mamba via `environment.yml` in the
 repo root.
 
+On Apple-silicon Macs the environment must be native arm64; an Intel
+Python under Rosetta imports TensorFlow but hangs on its first op.
+
 ```bash
-mamba env create -f environment.yml
-mamba activate spectra-pinn
+CONDA_SUBDIR=osx-arm64 mamba env create -f environment.yml
+mamba activate spectra-tf
+echo "subdir: osx-arm64" > "$CONDA_PREFIX/.condarc"   # keep later installs arm64
 ```
 
 If `environment.yml` changes later (new dependency added), update your
