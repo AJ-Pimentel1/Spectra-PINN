@@ -1,0 +1,60 @@
+% Stage-1 CNN (one per detector). Boxes are tensors, drawn to scale:
+% width = positions along the spectrum (0.04 mm each), height = channels (0.09 mm each).
+% Arrows are operations; the brace covers the four conv blocks.
+% Use in the Beamer slides in place of the old box diagram:
+%     \input{figures/cnn_structure}
+% Needs the Yale theme colors (yaleblue, yalemid, yalegray) and TikZ.
+\usetikzlibrary{arrows.meta, decorations.pathreplacing}
+\begin{tikzpicture}[x=1mm, y=1mm, font=\footnotesize,
+    fmap/.style={draw=yaleblue, fill=yalegray, line width=0.4pt},
+    key/.style={draw=yaleblue, fill=yalemid!40, line width=0.4pt},
+    arr/.style={-{Latex[length=1.4mm]}, yaleblue, line width=0.5pt},
+    size/.style={anchor=base, inner sep=0pt},
+    name/.style={anchor=base, inner sep=0pt, text=yaleblue},
+    op/.style={anchor=base, inner sep=0pt, text=yaleblue, font=\scriptsize}]
+  % baselines: names on the row above (y = 9.7), sizes on the row below (y = -9.5),
+  % operation labels just above their arrow (y = 1.2)
+  \def\hi{9.7}
+  \def\lo{-9.5}
+  \def\on{1.2}
+
+  % input spectrum
+  \draw[yaleblue!50, line width=0.3pt] (0,-4.5) -- (20,-4.5);
+  \draw[yaleblue, line width=0.5pt, domain=0:20, samples=200, smooth]
+    plot (\x, {-4.5 + 0.85*(6*exp(-\x/5) + 7*exp(-(\x-4.5)^2/0.12) + 4.5*exp(-(\x-9)^2/0.18)
+                            + 2.5*exp(-(\x-14)^2/0.25))});
+  \node[name] at (10,\hi) {spectrum};
+  \node[size] at (10,\lo) {1024 bins};
+  \draw[arr] (21.5,0) -- (29,0);
+
+  % four conv blocks: positions x channels after each block
+  \draw[fmap] (30.5,-0.72) rectangle ++(20.5,1.44);
+  \node[size] at (40.75,\lo) {512\,$\times$\,16};
+  \draw[arr] (52.5,0) -- (60,0);
+  \draw[fmap] (61.5,-1.44) rectangle ++(10.2,2.88);
+  \node[size] at (66.6,\lo) {256\,$\times$\,32};
+  \draw[arr] (73.2,0) -- (80.7,0);
+  \draw[fmap] (82.2,-2.88) rectangle ++(5.1,5.76);
+  \node[size] at (84.75,\lo) {128\,$\times$\,64};
+  \draw[arr] (88.8,0) -- (96.3,0);
+  \draw[key] (97.8,-5.76) rectangle ++(5.1,11.52);
+  \node[size] at (100.35,\lo) {$A$: 128\,$\times$\,128};
+  \draw[yaleblue, decorate, decoration={brace, amplitude=1.5mm}, line width=0.4pt]
+    (30.5,6.8) -- (102.9,6.8);
+  \node[name] at (66.7,\hi) {4 conv blocks: Conv1D, BN, ReLU, max-pool};
+
+  % global average pool, dense layer z, output
+  \draw[arr] (104.4,0) -- (111.9,0);
+  \node[op] at (108.15,\on) {avg pool};
+  \draw[fmap] (113.4,-5.76) rectangle ++(1.6,11.52);
+  \node[size] at (114.2,\lo) {128};
+  \draw[arr] (116.5,0) -- (124,0);
+  \node[op] at (120.25,\on) {dense};
+  \draw[key] (125.5,-2.88) rectangle ++(1.6,5.76);
+  \node[size] at (126.3,\lo) {$z$: 64};
+  \draw[arr] (128.6,0) -- (136.1,0);
+  \node[op] at (132.35,\on) {sigmoid};
+  % one value: drawn at the bar width, since 0.09 mm would be invisible
+  \draw[fmap] (137.6,-0.8) rectangle ++(1.6,1.6);
+  \node[size] at (138.4,\lo) {$P(\mathsf{U})$};
+\end{tikzpicture}

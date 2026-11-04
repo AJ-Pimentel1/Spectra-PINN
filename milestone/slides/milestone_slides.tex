@@ -1,0 +1,280 @@
+% Milestone presentation (Overleaf project "DS6890 Milestone Talk", pdfLaTeX).
+% Content from AJ's milestone report (Spectra-PINN-latest/milestone/project_milestone.tex)
+% and the Stage-1 outputs (modeling/checkpoints/single/).
+\documentclass[aspectratio=169,9pt]{beamer}
+\usetheme{Yale}
+
+\usepackage{amsmath}
+\usepackage{mathtools}   % \mathclap
+\usetikzlibrary{arrows.meta, positioning}
+\graphicspath{{figures/}}
+
+\title{Borrowing Resolution: Cross-Detector Contrastive Alignment\texorpdfstring{\\}{}
+       for Physically Grounded Plutonium--Uranium Classification}
+\author{Jieru Chen\texorpdfstring{\\}{, }AJ Pimentel}
+\institute{Yale University}
+\course{Scientific Machine Learning}
+\date{November 5, 2026}   % milestone talks are Nov 5 and Nov 12
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------- introduction
+\begin{frame}{Problem and motivation}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item A gamma spectrum counts photons at each energy. Every isotope emits at
+          \textbf{characteristic energies}, so the positions of a spectrum’s peaks identify what is present.
+
+        \item Pu vs.\ U is \textbf{easy}: a 1D CNN reaches near-perfect test accuracy in a few
+          training steps.
+        \item An accurate model can still rely on features with \textbf{no physical meaning}, and
+          fail without warning on new data.
+      \end{itemize}
+      \begin{block}{Core question}
+        Not \emph{whether} the model is right, but \emph{why}: does it use the plutonium and
+        uranium lines?
+      \end{block}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \textbf{Plan in three stages}
+      \begin{enumerate}
+        \item \textbf{CNN for each detector.} Attribution maps show which energies each one uses.
+          {\small (this milestone)}
+        \item \textbf{Alignment.} Pull NaI features toward a frozen higher-resolution teacher
+          with a contrastive loss.
+        \item \textbf{Compare} NaI attributions and confidence before and after alignment.
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- problem statement
+\begin{frame}{Data: measured GODIVA burst spectra}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{figure}
+        \includegraphics[width=0.82\linewidth]{matched_count_three_detectors}
+        \caption{One Pu-239 count, 25 h after the burst (CZT smoothed for display).
+          Gray: zeroed below 170 keV. Dashed: known lines.}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{itemize}
+        \item Pu-239 and U-235 irradiated in \textbf{one burst}, counted over the next three days,
+          and also \textbf{before} the burst.
+        \item Each count recorded on two or three detectors \textbf{at once}. NaI and CZT pair
+          exactly; 25 of 27 HPGe counts are within 30 min of one.
+      \end{itemize}
+      \medskip
+      {\small\setlength{\tabcolsep}{3.5pt}
+      \begin{tabular}{lccc}
+        \toprule
+                              & NaI      & CZT      & HPGe    \\
+        \midrule
+        Measurements, Pu / U  & 116 / 78 & 115 / 71 & 15 / 12 \\
+        Median counts kept    & 246k     & 5.2k     & 274k    \\
+        Empty bins $>$1.5 MeV & 3\%      & 77\%     & 4\%     \\
+        \bottomrule
+      \end{tabular}}
+
+      \medskip
+      \textbf{Augmentations} (training only, 10 copies each): gain drift, Poisson resampling,
+      resolution broadening.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Problem statement: input and task}
+  \textbf{Input: the same 170--2500 keV range for every detector}
+  \begin{itemize}
+    \item Rebin to \textbf{1024 bins} over 30--2500 keV (2.4 keV per bin), conserving counts.
+    \item Zero everything \textbf{below 170 keV}: the Am-241 line (59.5 keV) in the Pu samples
+      would dominate. NaI's tail reaches furthest, so its cutoff is used for all detectors, which
+      lets their attributions be compared and aligned.
+    \item Normalize to unit total counts (count time and distance cannot leak in), then take the log.
+    \item Known lines above the cutoff: \textbf{U-235 186 keV}, \textbf{Pu-239 375 and 414 keV}.
+  \end{itemize}
+
+  \medskip
+  \textbf{Task: binary classification}
+  \[
+    \underbrace{x}_{\text{spectrum}}
+    \xrightarrow{\;f\;}
+    \underbrace{z}_{\text{64-d feature}}
+    \longrightarrow
+    \underbrace{\hat p = \sigma(w^\top z + b)}_{\text{probability of uranium}},
+    \qquad
+    \mathcal{L}_{\text{cls}} = -[\,y \log \hat p + (1 - y)\log(1 - \hat p)\,]
+  \]
+\end{frame}
+
+\begin{frame}{Problem statement: evaluation}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Evaluation criteria}
+      \begin{enumerate}
+        \item \textbf{Line share:} fraction of attribution within one resolution width of the known
+          lines.
+        \item \textbf{Cross-detector agreement:} correlation of two detectors' line-window
+          attributions on matching spectra.
+        \item \textbf{Confidence and calibration:} predicted-class probabilities and expected
+          calibration error (ECE).
+        \item \textbf{Accuracy, F1, ROC AUC} as sanity checks.
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Expected results}
+      \begin{enumerate}
+        \item Single-detector models put substantial attribution away from the known
+          lines, and disagree with one another.
+        \item Alignment raises NaI's line share and its agreement with the teacher.
+        \item Aligned NaI models are more confident, without worse calibration.
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- technical approach
+\begin{frame}{Technical approach: CNN for each detector}
+  \centering
+  \input{figures/cnn_structure}
+
+  {\small About 85k parameters ; the same architecture for every detector.}
+  \medskip
+
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.40\textwidth}
+      \textbf{Training}
+      \begin{itemize}
+        \item Split 70/15/15 by \textbf{physical count}: a count's recordings on every detector land
+          in the same set (138 / 29 / 29 counts).
+        \item Train on base + augmented spectra; validate and test on base only.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \textbf{Attribution: Grad-CAM++}
+      \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+      \begin{gather*}
+        M_i = \mathrm{ReLU}\Big(\sum_k w_k A^k_i\Big), \quad
+        w_k = \sum_i \alpha^k_i\, \mathrm{ReLU}\Big(\frac{\partial S}{\partial A^k_i}\Big), \\
+        \alpha^k_i = \frac{(\partial S/\partial A^k_i)^2}
+          {2(\partial S/\partial A^k_i)^2 + \sum_j A^k_j (\partial S/\partial A^k_j)^3}
+      \end{gather*}
+      \begin{itemize}
+        \item $A^k_i$: last conv layer, channel $k$, position $i$ ($\approx$19 keV each).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Technical approach: alignment}
+  \begin{itemize}
+    \item \textbf{Teacher:} the Stage-1 CZT encoder $f^{T}$, frozen. (CZT has 186 exact pairs with
+      NaI; HPGe only 25 approximate ones.)
+    \item For a batch of $N$ physical counts: $z_i = f(x_i^{\text{NaI}})$ and
+      $z_i^{T} = f^{T}(x_i^{\text{CZT}})$.
+  \end{itemize}
+  \begin{gather*}
+    \mathcal{L} =
+      \underbrace{\mathcal{L}_{\text{cls}}}_{\text{Pu or U}}
+      + \lambda
+      % zero-width label, so the brace (and L_InfoNCE) stay close to lambda
+      \underbrace{\mathcal{L}_{\text{InfoNCE}}}_{\mathclap{\kern8pt\substack{\text{each NaI feature}\\
+        \text{closest to its own}\\ \text{count's CZT feature}}}} \\
+    \mathcal{L}_{\text{InfoNCE}} = -\frac{1}{N}\sum_{i=1}^{N}
+      \log \frac{\exp(\mathrm{sim}(z_i, z_i^{T})/\tau)}{\sum_{j=1}^{N} \exp(\mathrm{sim}(z_i, z_j^{T})/\tau)},\
+      \mathrm{sim}(z_i, z_j^{T}) = \frac{z_i \cdot z_j^{T}}{\lVert z_i \rVert \, \lVert z_j^{T} \rVert}
+  \end{gather*}
+  \begin{itemize}
+    \item Sweep $\lambda \in \{0, 0.1, 0.5, 1\}$; $\lambda = 0$ is the Stage-1 NaI model.
+    \item Repeat the attribution and calibration analysis on the aligned NaI models;
+      compare with the unaligned baseline and the teacher, 3--5 seeds per condition.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- preliminary results
+\begin{frame}{Preliminary results: the task is easy}
+  \begin{columns}[c]
+    \begin{column}{0.44\textwidth}
+      \begin{table}
+        \begin{tabular}{lrrrr}
+          \toprule
+          Detector & $n_{\text{test}}$ & Accuracy & AUC & ECE \\
+          \midrule
+          NaI  & 29 & 1.000 & 1.000 & 0.000 \\
+          CZT  & 29 & 1.000 & 1.000 & 0.002 \\
+          HPGe & 4  & 0.750 & 0.667 & 0.250 \\
+          \bottomrule
+        \end{tabular}
+        \caption{Stage 1 test results (one seed).}
+      \end{table}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item \textbf{One threshold is enough:} the share of counts in 360--430 keV (the Pu-239
+          lines) separates Pu from U at 100\% on NaI, 98.9\% on CZT and 100\% on HPGe.
+        \item NaI and CZT classify every test count correctly, with \textbf{saturated confidence}:
+          all NaI and 93\% of CZT test predictions have $p > 0.99$.
+        \item HPGe, trained on 27 measurements, gets its one uranium test count wrong with full
+          confidence. We treat it as exploratory.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Preliminary results: attributions are only partly grounded}
+  \begin{columns}[c]
+    \begin{column}{0.50\textwidth}
+      \begin{figure}
+        \includegraphics[width=0.94\linewidth]{attribution_U_s15}
+        \caption{One uranium count, 33.5 h after the burst. Gray: spectrum. Red: attribution.}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{table}
+        \begin{tabular}{lcc}
+          \toprule
+          Detector & Line share & Above 1000 keV \\
+          \midrule
+          NaI  & 0.26 & 0.19 \\
+          CZT  & 0.14 & 0.20 \\
+          HPGe & 0.03 & 0.80 \\
+          \bottomrule
+        \end{tabular}
+        \caption{Mean share of attribution on test spectra.}
+      \end{table}
+      \begin{itemize}
+        \item Most attribution is \textbf{off} the known lines.
+        \item NaI finds U by the \textbf{absence} of Pu peaks.
+      \end{itemize}
+      \begin{block}{Disjoint evidence}
+        \leftskip=3pt \rightskip=3pt plus 1fil  % left-aligned, keeping the theme's 3pt margins
+        Three models, three largely separate energy regions. Stage 2 aims to bring them together.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- future work
+\begin{frame}{Future work}
+  \begin{itemize}
+    \item 3--5 seeds of each baseline and the cross-detector agreement measure, before Stage 2
+    \item Stage-2 alignment and the $\lambda$ sweep
+    \item Agreement and calibration analyses
+    \item Before/after comparison
+    \item Final report
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- closing
+\begin{frame}[plain]
+  \closingtext{Feedback?}
+\end{frame}
+
+\end{document}
