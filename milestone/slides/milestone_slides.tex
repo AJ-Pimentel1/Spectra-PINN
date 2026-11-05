@@ -59,8 +59,7 @@
     \begin{column}{0.47\textwidth}
       \begin{figure}
         \includegraphics[width=0.82\linewidth]{matched_count_three_detectors}
-        \caption{One Pu-239 count, 25 h after the burst (CZT smoothed for display).
-          Gray: zeroed below 170 keV. Dashed: known lines.}
+        \caption{One Pu-239 count, 25 h after the burst, in total counts per bin. Gray: zeroed below 170 keV. Dashed: known lines.}
       \end{figure}
     \end{column}
     \begin{column}{0.49\textwidth}
@@ -77,7 +76,6 @@
                               & NaI      & CZT      & HPGe    \\
         \midrule
         Measurements, Pu / U  & 116 / 78 & 115 / 71 & 15 / 12 \\
-        Median counts kept    & 246k     & 5.2k     & 274k    \\
         Empty bins $>$1.5 MeV & 3\%      & 77\%     & 4\%     \\
         \bottomrule
       \end{tabular}}
@@ -96,7 +94,7 @@
     \item Zero everything \textbf{below 170 keV}: the Am-241 line (59.5 keV) in the Pu samples
       would dominate. NaI's tail reaches furthest, so its cutoff is used for all detectors, which
       lets their attributions be compared and aligned.
-    \item Normalize to unit total counts (count time and distance cannot leak in), then take the log.
+    \item Take the log of the counts.
     \item Known lines above the cutoff: \textbf{U-235 186 keV}, \textbf{Pu-239 375 and 414 keV}.
   \end{itemize}
 
@@ -118,8 +116,8 @@
     \begin{column}{0.48\textwidth}
       \textbf{Evaluation criteria}
       \begin{enumerate}
-        \item \textbf{Line share:} fraction of attribution within one resolution width of the known
-          lines.
+        \item \textbf{Line share:} fraction of attribution within $\pm x$ keV of the known lines
+          ($x \approx$ 26--39 NaI, 10--16 CZT, 10 HPGe).
         \item \textbf{Cross-detector agreement:} correlation of two detectors' line-window
           attributions on matching spectra.
         \item \textbf{Confidence and calibration:} predicted-class probabilities and expected
@@ -162,12 +160,13 @@
       \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
       \begin{gather*}
         M_i = \mathrm{ReLU}\Big(\sum_k w_k A^k_i\Big), \quad
-        w_k = \sum_i \alpha^k_i\, \mathrm{ReLU}\Big(\frac{\partial S}{\partial A^k_i}\Big), \\
-        \alpha^k_i = \frac{(\partial S/\partial A^k_i)^2}
-          {2(\partial S/\partial A^k_i)^2 + \sum_j A^k_j (\partial S/\partial A^k_j)^3}
+        w_k = \sum_i \alpha^k_i\, \mathrm{ReLU}\Big(\frac{\partial Y^c}{\partial A^k_i}\Big), \\
+        \alpha^k_i = \frac{(\partial Y^c/\partial A^k_i)^2}
+          {2(\partial Y^c/\partial A^k_i)^2 + \sum_j A^k_j (\partial Y^c/\partial A^k_j)^3}
       \end{gather*}
       \begin{itemize}
-        \item $A^k_i$: last conv layer, channel $k$, position $i$ ($\approx$19 keV each).
+        \item $A^k_i$: last conv layer ($\approx$19 keV per position); $Y^c$: logit of the
+          predicted class $c$.
       \end{itemize}
     \end{column}
   \end{columns}
@@ -175,26 +174,25 @@
 
 \begin{frame}{Technical approach: alignment}
   \begin{itemize}
-    \item \textbf{Teacher:} the Stage-1 CZT encoder $f^{T}$, frozen. (CZT has 186 exact pairs with
-      NaI; HPGe only 25 approximate ones.)
-    \item For a batch of $N$ physical counts: $z_i = f(x_i^{\text{NaI}})$ and
-      $z_i^{T} = f^{T}(x_i^{\text{CZT}})$.
+    \item \textbf{Teachers:} frozen Stage-1 encoders, CZT $f^{C}$ and HPGe $f^{H}$. For a batch of
+      $N$ counts, $z_i = f(x_i^{\text{NaI}})$ and $z_i^{T} = f^{T}(x_i^{T})$, $T \in \{C, H\}$.
+    \item \textbf{Pair indicator} $m_i^{T} = 1$ if count $i$ has a matching spectrum on detector $T$:
+      all counts for CZT (186 exact pairs), only 25 for HPGe.
   \end{itemize}
   \begin{gather*}
     \mathcal{L} =
       \underbrace{\mathcal{L}_{\text{cls}}}_{\text{Pu or U}}
-      + \lambda
-      % zero-width label, so the brace (and L_InfoNCE) stay close to lambda
-      \underbrace{\mathcal{L}_{\text{InfoNCE}}}_{\mathclap{\kern8pt\substack{\text{each NaI feature}\\
-        \text{closest to its own}\\ \text{count's CZT feature}}}} \\
-    \mathcal{L}_{\text{InfoNCE}} = -\frac{1}{N}\sum_{i=1}^{N}
-      \log \frac{\exp(\mathrm{sim}(z_i, z_i^{T})/\tau)}{\sum_{j=1}^{N} \exp(\mathrm{sim}(z_i, z_j^{T})/\tau)},\
-      \mathrm{sim}(z_i, z_j^{T}) = \frac{z_i \cdot z_j^{T}}{\lVert z_i \rVert \, \lVert z_j^{T} \rVert}
+      + \lambda_C\, \mathcal{L}^{C}_{\text{InfoNCE}}
+      + \lambda_H\, \mathcal{L}^{H}_{\text{InfoNCE}} \\
+    \mathcal{L}^{T}_{\text{InfoNCE}} = -\frac{1}{\sum_i m_i^{T}}\sum_{i=1}^{N} m_i^{T}
+      \log \frac{\exp(\mathrm{sim}(z_i, z_i^{T})/\tau)}{\sum_{j=1}^{N} m_j^{T} \exp(\mathrm{sim}(z_i, z_j^{T})/\tau)},\quad
+      \mathrm{sim}(a, b) = \frac{a \cdot b}{\lVert a \rVert \, \lVert b \rVert}
   \end{gather*}
   \begin{itemize}
-    \item Sweep $\lambda \in \{0, 0.1, 0.5, 1\}$; $\lambda = 0$ is the Stage-1 NaI model.
+    \item Sweep $\lambda_C \in \{0, 0.1, 0.5, 1\}$, with $\lambda_H = 0$ (CZT only) or
+      $\lambda_H = \lambda_C$ (both teachers); both $0$ is the Stage-1 NaI model.
     \item Repeat the attribution and calibration analysis on the aligned NaI models;
-      compare with the unaligned baseline and the teacher, 3--5 seeds per condition.
+      compare with the unaligned baseline and the teachers, 3--5 seeds per condition.
   \end{itemize}
 \end{frame}
 
