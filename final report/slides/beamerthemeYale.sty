@@ -1,0 +1,133 @@
+% Yale beamer theme, rebuilt from Spectra-PINN/presentation.pdf (proposal talk, Oct 8 2026).
+% Sizes and positions are measured from that PDF in bp (PDF units; 16:9 page, 453.54 x 255.12 bp).
+%
+% Use:  \documentclass[aspectratio=169,9pt]{beamer}
+%       \usetheme{Yale}
+%       \course{Scientific Machine Learning}   % right-hand label on the title page
+% Title page and closing slide go in [plain] frames (no bars, no page number).
+\ProvidesPackage{beamerthemeYale}[2026/11/02 Yale theme from presentation.pdf]
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage{lmodern}
+\RequirePackage{amssymb}
+\RequirePackage{booktabs}
+\RequirePackage{tikz}
+
+\definecolor{yaleblue}{HTML}{00356B}   % title bar, footer, block titles, bullets
+\definecolor{yalemid}{HTML}{286DC0}    % thin rule under the title bar
+\definecolor{yalegray}{HTML}{EDF1F5}   % block body
+
+\newcommand{\course}[1]{\def\insertcourse{#1}}
+\course{Scientific Machine Learning}
+
+\setbeamersize{text margin left=6mm, text margin right=6mm}
+\setbeamertemplate{navigation symbols}{}
+
+% colors
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=black, bg=white}
+\setbeamercolor{structure}{fg=yaleblue}
+\setbeamercolor{alerted text}{fg=yalemid}
+\setbeamercolor{frametitle}{fg=white, bg=yaleblue}
+\setbeamercolor{footline}{fg=white, bg=yaleblue}
+\setbeamercolor{title page}{fg=yaleblue}
+\setbeamercolor{block title}{fg=white, bg=yaleblue}
+\setbeamercolor{block body}{fg=black, bg=yalegray}
+\setbeamercolor{caption}{fg=black}
+\setbeamercolor{caption name}{fg=black}
+
+% fonts (body text is \normalsize = 9 pt from the 9pt class option)
+\setbeamerfont{frametitle}{size=\fontsize{14.4}{17}, series=\mdseries}
+\setbeamerfont{title}{size=\fontsize{14.4}{18}, series=\bfseries}
+\setbeamerfont{author}{size=\fontsize{10.95}{9.4}, series=\bfseries}
+\setbeamerfont{institute}{size=\fontsize{8}{10}, family=\rmfamily\scshape}
+\setbeamerfont{course}{size=\fontsize{8}{10}, series=\bfseries}
+\setbeamerfont{date}{size=\fontsize{6}{8}, series=\bfseries}
+\setbeamerfont{footline}{size=\fontsize{6}{8}}
+\setbeamerfont{block title}{size=\fontsize{12}{14}, family=\rmfamily, shape=\scshape}
+\setbeamerfont{block body}{size=\fontsize{9}{11}, family=\rmfamily}
+\setbeamerfont{caption}{size=\fontsize{6}{8}}
+
+% bullets: filled navy triangle
+\setbeamertemplate{itemize item}{\usebeamercolor[fg]{itemize item}\small$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\usebeamercolor[fg]{itemize item}\scriptsize$\triangleright$}
+\setbeamertemplate{enumerate item}{\usebeamercolor[fg]{itemize item}\insertenumlabel.}
+\setlength{\leftmargini}{21.9pt}
+\setlength{\labelsep}{5.48pt}
+\def\@listi{\leftmargin\leftmargini \labelsep 5.48\p@
+  \topsep 3\p@ \@plus2\p@ \@minus2.5\p@
+  \parsep\z@
+  \itemsep5\p@ \@plus2\p@ \@minus3\p@}
+\let\@listI\@listi
+
+% frame title: 46.8 bp navy bar, title baseline 38.3 bp from the top, then a 4.2 bp mid-blue rule
+\setbeamercolor{frametitle rule}{bg=yalemid}
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth, ht=38.3bp, dp=8.5bp, leftskip=17.07bp, rightskip=17.07bp plus 1fil]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth, ht=4.2bp, dp=0pt]{frametitle rule}\end{beamercolorbox}%
+}
+
+% footer: 12.6 bp navy bar with "n of N" at the right
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth, ht=8.4bp, dp=4.2bp, rightskip=8.5bp]{footline}%
+    \usebeamerfont{footline}\hfill\insertframenumber{} of \inserttotalframenumber
+  \end{beamercolorbox}%
+}
+
+% title page: wordmark top left, navy band with the title, authors and institute below,
+% course and date on the right. Positions are absolute, from the original PDF.
+% yale_wordmark.pdf is Yale's official logo (yale-logo-sprite.svg, Office of the University
+% Printer, Yale Logo Web Files), blue version only, converted to PDF.
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=north west, inner sep=0pt] at ([xshift=17.01bp, yshift=-16.79bp]current page.north west)
+      {\includegraphics[height=16.86bp]{yale_wordmark}};
+    \fill[yaleblue] ([yshift=-158.9bp]current page.north west) rectangle ([yshift=-206.5bp]current page.north east);
+    \node[anchor=base west, inner sep=0pt, text=white] at ([xshift=17.07bp, yshift=-177.3bp]current page.north west)
+      {\parbox[t]{0.9\paperwidth}{\raggedright\usebeamerfont{title}\inserttitle}};
+    \node[anchor=base west, inner sep=0pt, text=yaleblue] at ([xshift=17.07bp, yshift=-218.4bp]current page.north west)
+      {\parbox[t]{0.5\paperwidth}{\raggedright\usebeamerfont{author}\insertauthor}};
+    \node[anchor=base west, inner sep=0pt, text=yaleblue] at ([xshift=17.07bp, yshift=-242.1bp]current page.north west)
+      {\usebeamerfont{institute}\MakeLowercase{\beamer@shortinstitute}};
+    \node[anchor=base east, inner sep=0pt, text=yaleblue] at ([xshift=-14.24bp, yshift=-227.8bp]current page.north east)
+      {\usebeamerfont{course}\insertcourse};
+    \node[anchor=base east, inner sep=0pt, text=yaleblue] at ([xshift=-14.24bp, yshift=-242.1bp]current page.north east)
+      {\usebeamerfont{date}\insertdate};
+  \end{tikzpicture}%
+}
+
+% blocks: square navy title bar (small caps, serif) over a light gray body (serif)
+% The title bar is 9.3 bp above the first baseline and 3.9 bp below the last. Struts set
+% these instead of ht/dp, which would fix the bar at one line and push extra lines above it.
+\setbeamertemplate{blocks}[default]
+\setbeamertemplate{block begin}{%
+  \par\vskip\medskipamount
+  \begin{beamercolorbox}[leftskip=3pt, rightskip=3pt plus 1fil]{block title}%
+    \usebeamerfont*{block title}\rule{0pt}{9.3bp}\MakeLowercase{\insertblocktitle}\rule[-3.9bp]{0pt}{3.9bp}%
+  \end{beamercolorbox}%
+  {\parskip0pt\par}%
+  \nointerlineskip
+  \usebeamerfont{block body}%
+  \begin{beamercolorbox}[colsep*=0pt, vmode, leftskip=3pt, rightskip=3pt]{block body}%
+    \vskip4.2bp%
+}
+\setbeamertemplate{block end}{%
+    \vskip0.7bp%
+  \end{beamercolorbox}%
+  \vskip\smallskipamount
+}
+
+% closing slide: one centered line, baseline 116.2 bp from the top. Use in a [plain] frame.
+\newcommand{\closingtext}[1]{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=base, inner sep=0pt] at ([yshift=-116.2bp]current page.north)
+      {\fontsize{24.88}{30}\selectfont #1};
+  \end{tikzpicture}%
+}
+
+% captions: small, centered, no "Figure" label
+\setbeamertemplate{caption}{\centering\insertcaption\par}

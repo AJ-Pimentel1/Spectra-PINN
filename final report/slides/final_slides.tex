@@ -1,0 +1,445 @@
+% Final presentation (December 10, 2026), pdfLaTeX. Same Yale theme as the milestone talk.
+% Figures: modeling/make_final_figures.py (all numbers are means over seeds 42/43/44 unless noted);
+% cnn_structure.tex and matched_count_three_detectors.pdf are copied from milestone/slides/figures.
+\documentclass[aspectratio=169,9pt]{beamer}
+\usetheme{Yale}
+
+\usepackage{amsmath}
+\usepackage{mathtools}
+\usepackage{array}
+\usetikzlibrary{arrows.meta, positioning}
+\graphicspath{{figures/}}
+
+\title{Borrowing Resolution: Cross-Detector Alignment and\texorpdfstring{\\}{}
+       Attribution Priors for Plutonium--Uranium Classification}
+\author{Jieru Chen\texorpdfstring{\\}{, }AJ Pimentel}
+\institute{Yale University}
+\course{Scientific Machine Learning}
+\date{December 10, 2026}
+
+\newcommand{\good}[1]{\textbf{\color{yalemid}#1}}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------- motivation
+\begin{frame}{Motivation: was the fuel plutonium or uranium?}
+  \begin{columns}[c]
+    \begin{column}{0.40\textwidth}
+      \centering
+      \includegraphics[width=\linewidth, height=0.72\textheight, keepaspectratio]{fallout_plume}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \begin{itemize}
+        \item After a nuclear event, \textbf{nuclear forensics} asks what material was used.
+          Plutonium or uranium is a first question, and points toward where it came from.
+        \item The answer is in the \textbf{gamma spectra} of collected debris: Pu-239 and U-235
+          leave different signature lines and fission-product mixes.
+        \item The debris is fractionated (left: volatile vs.\ refractory isotopes), and it is
+          first measured \textbf{in the field}, quickly, with low-resolution detectors.
+      \end{itemize}
+      \begin{block}{Goal}
+        A \textbf{reliable} Pu/U call from field spectra, resting on physics an analyst can
+        check: the right answer for the right reason.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Detector setup: resolution costs portability}
+  \begin{center}
+    {\small\setlength{\tabcolsep}{6pt}\renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{l>{\centering\arraybackslash}p{0.22\textwidth}
+                    >{\centering\arraybackslash}p{0.22\textwidth}
+                    >{\centering\arraybackslash}p{0.22\textwidth}}
+      & \includegraphics[height=0.25\textheight]{NaI_detector}
+      & \includegraphics[height=0.25\textheight]{CZT_detector}
+      & \includegraphics[height=0.25\textheight]{HPGe_detector} \\
+      \toprule
+                          & \textbf{NaI}     & \textbf{CZT}          & \textbf{HPGe}           \\
+      \midrule
+      Resolution          & Low              & Medium                & High                    \\
+      Typical size        & Handheld probe   & Small module          & Large assembly          \\
+      Cooling             & None             & None (room temp.\ only) & Usually required \\
+      Approx.\ cost       & \$1--3.5K        & \$3--10K              & \$25--35K+              \\
+      Typical application & Field detection  & Portable spectroscopy & Laboratory spectroscopy \\
+      \bottomrule
+    \end{tabular}}
+  \end{center}
+  \textbf{Only NaI is unconstrained in the field}, and it has the worst resolution. The same
+  counts were recorded on all three detectors, so CZT and HPGe can act as \textbf{teachers
+  during training}; at deployment the model sees NaI alone.
+\end{frame}
+
+\begin{frame}{The question: not \emph{whether} the model is right, but \emph{why}}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item Pu vs.\ U is \textbf{easy}: one threshold on the 360--430 keV share (the
+          Pu-239 lines) separates them; a 1D CNN reaches 100\% test accuracy.
+        \item An accurate model can still rely on features with no physical meaning, and fail
+          without warning on new data.
+        \item So we measure \textbf{which energies} each model uses, and try to move them onto
+          the physics.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Three stages}
+      \begin{enumerate}
+        \item \textbf{One CNN per detector} (NaI, CZT, HPGe): where do they look?
+        \item \textbf{Contrastive alignment}: pull NaI features toward a frozen CZT
+          (and HPGe) teacher.
+        \item \textbf{Attribution prior}: penalize NaI attribution outside physically
+          allowed regions; physics as a constraint on the explanation.
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- data and model
+\begin{frame}{Data: measured GODIVA burst spectra}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{figure}
+        \includegraphics[width=0.82\linewidth]{matched_count_three_detectors}
+        \caption{One Pu-239 count, 25 h after the burst. Gray: zeroed below 170 keV.}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{itemize}
+        \item Pu-239 and U-235 irradiated in \textbf{one burst}, counted over three days.
+        \item Each count recorded on two or three detectors \textbf{at once}: NaI and CZT pair
+          exactly; 25 of 27 HPGe counts within 30 min.
+        \item Input: 1024 bins, \textbf{170--2500 keV} for every detector, unit total, log.
+        \item Split 70/15/15 \textbf{by physical count} (138/29/29), fixed across seeds;
+          3 seeds per condition.
+      \end{itemize}
+      \medskip
+      {\small\setlength{\tabcolsep}{3.5pt}
+      \begin{tabular}{lccc}
+        \toprule
+                              & NaI      & CZT      & HPGe    \\
+        \midrule
+        Measurements, Pu / U  & 116 / 78 & 115 / 71 & 15 / 12 \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Model and attribution}
+  \centering
+  \input{figures/cnn_structure}
+
+  {\small About 85k parameters; the same architecture for every detector.}
+  \medskip
+
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \textbf{Attribution: Grad-CAM++} on the last convolutional layer, for the predicted
+      class's logit, projected onto the energy grid and normalized to sum to one.
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Regions}
+      \begin{itemize}
+        \item \textbf{Signature lines}: U-235 186, 205; Pu-239 203, 345, 375, 393, 414 keV
+          (windows sized by NaI resolution).
+        \item \textbf{Fission-product band}: 1500--2500 keV.
+        \item Everything else above 170 keV: \textbf{elsewhere}.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- stage 1
+\begin{frame}{Stage 1: accurate, but grounded only at the class level}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      {\small\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lcccc}
+        \toprule
+        Detector & Accuracy & ECE & Line share & $>$1 MeV \\
+        \midrule
+        NaI  & 1.000 & 0.000 & 0.23 & 0.24 \\
+        CZT  & 0.989 & 0.017 & 0.13 & 0.24 \\
+        HPGe & 0.750 & 0.250 & 0.04 & 0.78 \\
+        \bottomrule
+      \end{tabular}}
+
+      \smallskip
+      {\scriptsize Test set, mean of 3 seeds. Line share: milestone windows (186, 375, 414 keV).}
+
+      \medskip
+      \begin{itemize}
+        \item NaI confidence is \textbf{saturated}: every test prediction has $p > 0.99$.
+        \item HPGe (27 spectra) is exploratory.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \textbf{Cross-detector agreement} of attribution maps (correlation, matched test counts)
+
+      \smallskip
+      {\small\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lcc}
+        \toprule
+        Pair & Same count & Other count$^{*}$ \\
+        \midrule
+        NaI, two seeds    & 0.95 & 0.91 \\
+        NaI vs CZT        & 0.80 & 0.82 \\
+        NaI vs HPGe ($n=3$) & 0.20 & 0.52 \\
+        \bottomrule
+      \end{tabular}}
+
+      {\scriptsize $^{*}$a different count of the same material (unmatched baseline)}
+
+      \begin{block}{Finding}
+        NaI and CZT agree, but \textbf{no more on the same count than on any count of that
+        material}: they share a per-class template, not count-specific evidence.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- stage 2
+\begin{frame}{Stage 2: contrastive alignment to a frozen teacher}
+  \begin{itemize}
+    \item \textbf{Teachers:} frozen Stage-1 encoders, CZT $f^{C}$ and HPGe $f^{H}$;
+      $z_i = f(x_i^{\text{NaI}})$, $z_i^{T} = f^{T}(x_i^{T})$ on the same physical count.
+    \item \textbf{Pair indicator} $m_i^{T} = 1$ if count $i$ was recorded on detector $T$:
+      128 of 136 training counts for CZT, 16 for HPGe.
+  \end{itemize}
+  \begin{gather*}
+    \mathcal{L} = \mathcal{L}_{\text{cls}}
+      + \lambda_C\, \mathcal{L}^{C}_{\text{InfoNCE}} + \lambda_H\, \mathcal{L}^{H}_{\text{InfoNCE}}, \qquad
+    \mathcal{L}^{T}_{\text{InfoNCE}} = -\frac{1}{\sum_i m_i^{T}}\sum_{i} m_i^{T}
+      \log \frac{\exp(\mathrm{sim}(z_i, z_i^{T})/\tau)}{\sum_{j} m_j^{T} \exp(\mathrm{sim}(z_i, z_j^{T})/\tau)}
+  \end{gather*}
+  \begin{itemize}
+    \item Cosine similarity, $\tau = 0.1$. Augmented copies of one count share its teacher
+      vector, so they are not each other's negatives.
+    \item Sweep $\lambda_C \in \{0, 0.1, 0.5, 1\}$ with $\lambda_H = 0$ or $\lambda_H = \lambda_C$;
+      3 seeds each; accuracy stays 1.000 and ECE $\le 0.004$ throughout.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Stage 2: the features align, but the teacher only knows the class}
+  \begin{columns}[c]
+    \begin{column}{0.45\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{alignment_retrieval}
+    \end{column}
+    \begin{column}{0.51\textwidth}
+      \begin{itemize}
+        \item NaI test features now find \textbf{their own count's} CZT vector
+          4--5$\times$ more often (0.05 $\to$ 0.20--0.23); the gain saturates by $\lambda = 0.1$.
+        \item The teacher's 64-d features have \textbf{collapsed onto two points}:
+      \end{itemize}
+      \smallskip
+      \centering
+      {\small\begin{tabular}{lc}
+        \toprule
+        CZT teacher, cosine between counts & \\
+        \midrule
+        same material      & 0.977 \\
+        different material & 0.083 \\
+        \bottomrule
+      \end{tabular}}
+      \begin{block}{Consequence}
+        Beyond the class label, InfoNCE can only ask NaI to tell counts of one material
+        apart, which is not Pu-vs-U physics.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Before and after alignment: one uranium reading}
+  \centering
+  \includegraphics[height=0.76\textheight]{reading_alignment_s15_t+33.49}
+\end{frame}
+
+\begin{frame}{Stage 2 result: alignment moves attribution away from the lines}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      {\small\setlength{\tabcolsep}{3.5pt}
+      \begin{tabular}{lccc}
+        \toprule
+        NaI model & Line share & $>$1 MeV & Agreement w/ CZT \\
+        \midrule
+        Before ($\lambda = 0$)       & 0.25 & 0.22 & 0.81 \\
+        CZT, $\lambda_C = 0.5$       & 0.17 & 0.42 & 0.76 \\
+        CZT, $\lambda_C = 1$         & 0.18 & 0.42 & 0.77 \\
+        CZT + HPGe, $\lambda = 1$    & 0.14 & 0.49 & 0.72 \\
+        \midrule
+        CZT teacher                  & 0.13 & 0.24 & -- \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}
+        \item Line share \textbf{falls}, attribution above 1 MeV \textbf{doubles}, and
+          agreement with the teacher does not rise.
+        \item Consistent across all 3 seeds.
+        \item \textbf{H2 is not supported}: alignment to a collapsed teacher does not
+          transfer the teacher's physics.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- stage 3
+\begin{frame}{Stage 3: physics as a constraint on the explanation}
+  Penalize the share of attribution outside the allowed regions $\mathcal{A}$
+  (signature lines $\cup$ 1500--2500 keV):
+  \[
+    \mathcal{L} = \mathcal{L}_{\text{cls}} + \lambda_{\text{attr}}\,
+      \frac{1}{N}\sum_{n}\frac{\sum_{i \notin \mathcal{A}} M_{ni}}{\sum_{i} M_{ni}}, \qquad
+    M_{ni} = \mathrm{ReLU}\Big(\sum_k w_{nk} A^{k}_{ni}\Big),\;
+    w_{nk} = \frac{1}{P}\sum_i \frac{\partial S_n}{\partial A^{k}_{ni}}
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}
+        \item $M$: plain Grad-CAM for the \textbf{true} class, differentiated through
+          (a gradient of a gradient).
+        \item Evaluated with Grad-CAM++, so the metric is not exactly the trained quantity.
+        \item $\lambda_{\text{attr}} \in \{0, 0.1, 1, 10\}$, 3 seeds each.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Soft vs.\ hard, as in PINNs}
+        \textbf{Soft:} the penalty above, like a boundary-condition loss term.\\
+        \textbf{Hard:} hide the input outside $\mathcal{A}$ inside the model, like building the
+        condition into the ansatz. The model cannot see anything else.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Before and after the attribution prior: the same uranium reading}
+  \centering
+  \includegraphics[height=0.76\textheight]{reading_prior_s15_t+33.49}
+\end{frame}
+
+\begin{frame}{Where the attribution goes}
+  \begin{columns}[c]
+    \begin{column}{0.62\textwidth}
+      \includegraphics[width=\linewidth]{region_shares}
+    \end{column}
+    \begin{column}{0.35\textwidth}
+      \begin{itemize}
+        \item Penalized share: 0.54 $\to$ 0.21 $\to$ 0.05 $\to$ \good{0.02}.
+        \item Accuracy stays \good{1.000} in every condition, \textbf{including the hard
+          mask}: the allowed regions are enough.
+        \item U predictions finally cite U-235: line share for U 0.08 $\to$ \good{0.60}
+          at $\lambda = 10$.
+        \item Calibration barely moves: ECE 0.000 $\to$ 0.012.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Does the model \emph{use} those regions? A transplant test}
+  \centering
+  \includegraphics[width=0.70\linewidth]{transplant}
+
+  \raggedright
+  \small Swap one region with the same region of an \textbf{other-material} spectrum; count flipped
+  predictions (std over 3 seeds).
+  \begin{itemize}
+    \item A disallowed block (451--1500 keV) flips \textbf{43\%} before, \good{3--8\%} with the prior.
+    \item The prior changes the \emph{decision}: the fission band becomes causal; at $\lambda = 10$
+      the model moves from the Pu lines to U-235.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Grad-CAM is not enough on its own}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Two cases where the map and the model disagree}
+      \begin{enumerate}
+        \item \textbf{Alignment} put up to 49\% of attribution above 1 MeV, yet swapping
+          1.5--2.5 MeV flips only 2\% of its predictions.
+        \item The \textbf{hard-mask} model cannot see outside $\mathcal{A}$, yet 43\% of its
+          Grad-CAM++ map lies there. It relies on the Pu lines most of all (85\% flips).
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Why}
+        A last-layer cell is drawn as $\sim$19 keV but sees $\sim\pm$110 keV of input, so the
+        map blurs over its receptive field.
+      \end{block}
+      \begin{block}{Lesson}
+        Report attribution maps \textbf{with} a causal test; a map alone can show
+        evidence the model does not use.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- summary
+\begin{frame}{Summary}
+  \begin{center}{\small\setlength{\tabcolsep}{5pt}
+  \begin{tabular}{p{0.36\textwidth}p{0.56\textwidth}}
+    \toprule
+    Hypothesis & Outcome \\
+    \midrule
+    H1: single-detector models use off-line regions and disagree &
+      \textbf{Partly.} Most attribution is off the lines and NaI relies on 451--1500 keV,
+      but detectors agree at the class level. \\[4pt]
+    H2: alignment raises line share and agreement with the teacher &
+      \textbf{No.} Features align, but the collapsed teacher carries only the class; line
+      share falls. \\[4pt]
+    H3: aligned models are more confident, without worse calibration &
+      \textbf{Untestable.} Confidence is saturated before and after. \\
+    \midrule
+    Attribution prior (added) &
+      \textbf{Yes.} Removes reliance on disallowed regions (43\% $\to$ 3\% flips) at no cost in
+      accuracy; the hard mask shows the physics alone suffices. \\
+    \bottomrule
+  \end{tabular}}\end{center}
+
+  \begin{block}{Takeaway}
+    Borrowing a teacher's features does not borrow its physics. Stating the physics directly,
+    as a constraint on the explanation and checked causally, does.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Limitations and next steps}
+  \begin{itemize}
+    \item \textbf{Small, single-campaign data}: 29 test counts, one burst; material is
+      confounded with counting time.
+    \item \textbf{Allowed regions are a choice}: 451--1500 keV holds real fission-product
+      lines (Zr-95, Nb-95, Ba/La-140); the model used it before the prior.
+    \item \textbf{Validation instability}: occasional one-class epochs at learning rate
+      $10^{-3}$; the best-validation checkpoint absorbs them.
+    \item \textbf{Next}: apply the prior to CZT and test whether constrained models agree
+      count by count; align to a less collapsed teacher layer; test on a second burst.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[plain]
+  \closingtext{Questions?}
+\end{frame}
+
+% ---------------------------------------------------------------- backup
+\appendix
+\begin{frame}{Backup: mean attribution per condition}
+  \centering
+  \includegraphics[height=0.76\textheight]{mean_attribution}
+\end{frame}
+
+\begin{frame}{Backup: a plutonium reading, before and after alignment}
+  \centering
+  \includegraphics[height=0.76\textheight]{reading_alignment_s14_t+25.25}
+\end{frame}
+
+\begin{frame}{Backup: a plutonium reading, before and after the prior}
+  \centering
+  \includegraphics[height=0.76\textheight]{reading_prior_s14_t+25.25}
+\end{frame}
+
+\end{document}
