@@ -50,16 +50,38 @@ def init_path(model_name):
     return CHECKPOINT_DIR / f"{model_name}_cnn_init.keras"
 
 
-def build_model(model_name, with_detector=True):
+@keras.saving.register_keras_serializable(package="spectra")
+class FixedInputMask(layers.Layer):
+    """Keeps the input where mask is 1 and replaces it with fill (the log of an empty bin) elsewhere."""
+
+    def __init__(self, mask, fill, **kwargs):
+        super().__init__(**kwargs)
+        self.mask = [float(v) for v in mask]
+        self.fill = float(fill)
+
+    def call(self, x):
+        mask = keras.ops.reshape(keras.ops.convert_to_tensor(self.mask, dtype=x.dtype), (1, -1, 1))
+        return x * mask + self.fill * (1.0 - mask)
+
+    def get_config(self):
+        return {**super().get_config(), "mask": self.mask, "fill": self.fill}
+
+
+def build_model(model_name, with_detector=True, input_mask=None, mask_fill=None):
     """Functional CNN with one sigmoid output per head in TASKS[model_name].
 
     with_detector=False drops the detector one-hot input, for models trained on a single
     detector (train_single.py); the model then takes only {"spectrum": ...}.
+    input_mask (length N_ENERGY_BINS, 0/1) hides the input outside the mask, replacing it with
+    mask_fill (train_attribution.py --hard-mask); the mask is part of the saved model.
     """
     spectrum = keras.Input(shape=(N_ENERGY_BINS, 1), name="spectrum")
     inputs = {"spectrum": spectrum}
 
-    x = layers.Normalization(axis=None, name="normalization")(spectrum)
+    x = spectrum
+    if input_mask is not None:
+        x = FixedInputMask(input_mask, mask_fill, name="input_mask")(x)
+    x = layers.Normalization(axis=None, name="normalization")(x)
     for i, channels in enumerate(CONV_CHANNELS):
         is_last = i == len(CONV_CHANNELS) - 1
         x = layers.Conv1D(channels, KERNEL_SIZE, padding="same", use_bias=False, name=f"conv{i + 1}")(x)

@@ -15,7 +15,11 @@ Data:
     Validation and test use base spectra only.
   - Train is balanced by duplicating the smaller class (Pu or U) up to the larger.
 
-Output in modeling/checkpoints/single/:
+Seeds: the split always uses SPLIT_SEED (42), so every run shares one test set and the
+Stage 2 teacher and student see the same counts; --seed sets only initialization, dropout,
+augmentation order and duplication. Each seed writes to its own folder.
+
+Output in modeling/checkpoints/single/seed{seed}/ (or --out-dir):
     physical_count_split.csv       count_id -> split, shared by all three detectors
     {det}_cnn_trained.keras        best-validation-loss weights
     {det}_history.csv              per-epoch metrics
@@ -23,28 +27,34 @@ Output in modeling/checkpoints/single/:
     {det}_metrics.json             test accuracy, F1, AUC, expected calibration error
 
 Usage:
-    python train_single.py                   # all three detectors
-    python train_single.py --detector NaI
+    python train_single.py --seed 42                 # all three detectors
+    python train_single.py --seed 43 --detector NaI
 """
 
 import argparse
 import json
+from pathlib import Path
 
 import keras
 import numpy as np
 import pandas as pd
 
-from model_build import CHECKPOINT_DIR, SEED, build_model
+from model_build import CHECKPOINT_DIR, SEED as SPLIT_SEED, build_model
 from train import BATCH_SIZE, DETECTORS, LOG_EPSILON, binary_metrics, load_data, oversample
 
 AUGMENTATIONS = ["base", "gain", "poisson", "resolution"]
 VAL_FRACTION = 0.15
 TEST_FRACTION = 0.15
-EPOCHS = 10
+EPOCHS = 50  # milestone setting
 HPGE_MATCH_TOLERANCE_H = 0.5
 OUT_DIR = CHECKPOINT_DIR / "single"
 SPLIT_CSV = OUT_DIR / "physical_count_split.csv"
 MEASUREMENT_KEY = ["detector", "session", "meas_idx"]
+
+
+def run_dir(seed):
+    """Folder holding one seed's models, predictions and Grad-CAM++ outputs."""
+    return OUT_DIR / f"seed{seed}"
 
 
 def assign_count_ids(df):
@@ -108,28 +118,28 @@ def expected_calibration_error(y_true, p_u, n_bins=10):
                      for b in range(n_bins) if (bin_index == b).any()))
 
 
-def train_detector(detector, df, split, epochs):
-    keras.utils.set_random_seed(SEED)
-    rng = np.random.default_rng(SEED)
+def train_detector(detector, df, split, epochs, seed, out_dir):
+    keras.utils.set_random_seed(seed)
+    rng = np.random.default_rng(seed)
     in_split = df["count_id"].map(split.set_index("count_id")["split"])
     rows = df[df["detector"] == detector]
     train = rows[(in_split[rows.index] == "train") & rows["augmentation"].isin(AUGMENTATIONS)]
     val = rows[(in_split[rows.index] == "val") & (rows["augmentation"] == "base")]
     test = rows[(in_split[rows.index] == "test") & (rows["augmentation"] == "base")]
     balanced = oversample(train, ["y_material"], rng)
-    print(f"\n=== {detector}_cnn: {len(train)} train spectra -> {len(balanced)} after duplication, "
+    print(f"\n=== {detector}_cnn seed {seed}: {len(train)} train spectra -> {len(balanced)} after duplication, "
           f"{len(val)} val, {len(test)} test")
 
     model = build_model("material", with_detector=False)
     model.get_layer("normalization").adapt(to_spectrum_inputs(train)["spectrum"])
-    trained_path = OUT_DIR / f"{detector}_cnn_trained.keras"
+    trained_path = out_dir / f"{detector}_cnn_trained.keras"
     model.fit(
         to_spectrum_inputs(balanced), to_material_targets(balanced),
         validation_data=(to_spectrum_inputs(val), to_material_targets(val)),
         epochs=epochs, batch_size=BATCH_SIZE, shuffle=True, verbose=2,
         callbacks=[
             keras.callbacks.ModelCheckpoint(trained_path, monitor="val_loss", save_best_only=True),
-            keras.callbacks.CSVLogger(OUT_DIR / f"{detector}_history.csv"),
+            keras.callbacks.CSVLogger(out_dir / f"{detector}_history.csv"),
         ],
     )
 
@@ -138,11 +148,11 @@ def train_detector(detector, df, split, epochs):
     y = test["y_material"].to_numpy()
     pd.DataFrame({"path": test["path"], "count_id": test["count_id"], "material": test["material"].astype(str),
                   "phase": test["phase"].astype(str), "y_material": y, "p_u": p_u}
-                 ).to_csv(OUT_DIR / f"{detector}_test_predictions.csv", index=False)
-    metrics = {**binary_metrics(y, p_u), "ece": expected_calibration_error(y, p_u),
+                 ).to_csv(out_dir / f"{detector}_test_predictions.csv", index=False)
+    metrics = {"seed": seed, "epochs": epochs, **binary_metrics(y, p_u), "ece": expected_calibration_error(y, p_u),
                "split_sizes": {"train": len(train), "train_after_duplication": len(balanced),
                                "val": len(val), "test": len(test)}}
-    (OUT_DIR / f"{detector}_metrics.json").write_text(json.dumps(metrics, indent=2))
+    (out_dir / f"{detector}_metrics.json").write_text(json.dumps(metrics, indent=2))
     print(f"{detector}_cnn test: accuracy {metrics['accuracy']:.3f}, F1 {metrics['f1']:.3f}, "
           f"AUC {metrics['auc']}, ECE {metrics['ece']:.3f}")
     return metrics
@@ -152,15 +162,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--detector", choices=[*DETECTORS, "all"], default="all")
     parser.add_argument("--epochs", type=int, default=EPOCHS)
+    parser.add_argument("--seed", type=int, default=SPLIT_SEED, help="training seed (the split is fixed)")
+    parser.add_argument("--out-dir", type=Path, help="default: checkpoints/single/seed{seed}")
     args = parser.parse_args()
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = args.out_dir or run_dir(args.seed)
+    out_dir.mkdir(parents=True, exist_ok=True)
     df = assign_count_ids(load_data())
-    split = split_counts(df, np.random.default_rng(SEED))
+    split = split_counts(df, np.random.default_rng(SPLIT_SEED))
     split.to_csv(SPLIT_CSV, index=False)
+    split.to_csv(out_dir / SPLIT_CSV.name, index=False)
     print("physical counts per split:", split["split"].value_counts().to_dict())
     for detector in (DETECTORS if args.detector == "all" else [args.detector]):
-        train_detector(detector, df, split, args.epochs)
+        train_detector(detector, df, split, args.epochs, args.seed, out_dir)
 
 
 if __name__ == "__main__":

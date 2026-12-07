@@ -12,17 +12,20 @@ uniformly over the visible range ("enrichment"; 1 = no better than chance). Wind
 is the larger of the detector's approximate FWHM at that energy and half a Grad-CAM cell
 (windows narrower than one cell can't be resolved).
 
-Output in modeling/checkpoints/single/gradcam/:
-    {det}_attributions.npz         maps (n_test x 1024), P(U), labels, paths
+Output in {run dir}/gradcam/ (run dir: checkpoints/single/seed{seed}, or --run-dir):
+    {det}_attributions.npz         maps (n_test x 1024), P(U), labels, paths, count ids
     {det}_mean_attribution.png     mean map per predicted class over the mean spectrum, line windows shaded
     confidence_distributions.png   predicted-class probability per detector
     summary.json                   line share, chance share, enrichment, per detector
 
 Usage:
-    python gradcam.py              # after train_single.py
+    python gradcam.py --seed 42                 # after train_single.py --seed 42
+    python gradcam.py --run-dir checkpoints/single  # the original one-seed milestone run
 """
 
+import argparse
 import json
+from pathlib import Path
 
 import keras
 import matplotlib
@@ -34,7 +37,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from train import DATA_PATH, DETECTORS
-from train_single import OUT_DIR, to_spectrum_inputs
+from train_single import OUT_DIR, run_dir, to_spectrum_inputs
 
 ENERGY_GRID = DATA_PATH.parent / "godiva_energy_grid_kev.npy"
 _centers = np.load(ENERGY_GRID)  # written by create_modeling_data.py; linear grid
@@ -87,23 +90,50 @@ def line_windows(detector, lines=KNOWN_LINES):
     return mask & (GRID_EDGES_KEV[:-1] >= DETECTOR_MIN_KEV[detector])
 
 
+# Regions a Pu-vs-U model may legitimately rely on: the Pu-239 / U-235 gamma signatures above the
+# cutoff (windows sized as in line_windows) and the high-energy fission-product band, whose
+# makeup differs between Pu-239 and U-235 fission. Used by the attribution prior
+# (train_attribution.py) and its evaluation.
+SIGNATURE_LINES = {
+    "U-235 186": 185.7, "U-235 205": 205.3, "Pu-239 203": 203.5, "Pu-239 345": 345.0,
+    "Pu-239 375": 375.0, "Pu-239 393": 393.1, "Pu-239 414": 413.7,
+}
+FISSION_PRODUCT_BAND_KEV = (1500.0, 2500.0)
+
+
+def allowed_region(detector):
+    """Boolean mask over grid bins: signature-line windows or the fission-product band, above the cutoff."""
+    centers = (GRID_EDGES_KEV[:-1] + GRID_EDGES_KEV[1:]) / 2
+    lo, hi = FISSION_PRODUCT_BAND_KEV
+    band = (centers >= lo) & (centers <= hi) & (GRID_EDGES_KEV[:-1] >= DETECTOR_MIN_KEV[detector])
+    return line_windows(detector, SIGNATURE_LINES) | band
+
+
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--seed", type=int, help="read checkpoints/single/seed{seed}")
+    group.add_argument("--run-dir", type=Path, help="folder written by train_single.py")
+    args = parser.parse_args()
+    in_dir = args.run_dir or (run_dir(args.seed) if args.seed is not None else OUT_DIR)
+    out = in_dir / "gradcam"
+    out.mkdir(parents=True, exist_ok=True)
     df = pd.read_pickle(DATA_PATH).set_index("path")
     energy = np.load(ENERGY_GRID)
     summary, confidences = {}, {}
 
     for detector in DETECTORS:
-        model_path = OUT_DIR / f"{detector}_cnn_trained.keras"
+        model_path = in_dir / f"{detector}_cnn_trained.keras"
         if not model_path.exists():
             continue
         model = keras.models.load_model(model_path)
-        preds = pd.read_csv(OUT_DIR / f"{detector}_test_predictions.csv")
+        preds = pd.read_csv(in_dir / f"{detector}_test_predictions.csv")
         test = df.loc[preds["path"]]
         cam, p_u = gradcam_plus_plus(model, to_spectrum_inputs(test))
         maps = to_grid(cam, detector)
         y = preds["y_material"].to_numpy()
-        np.savez(OUT / f"{detector}_attributions.npz", maps=maps, p_u=p_u, y=y, paths=preds["path"].to_numpy())
+        np.savez(out / f"{detector}_attributions.npz", maps=maps, p_u=p_u, y=y, paths=preds["path"].to_numpy(),
+                 count_ids=preds["count_id"].to_numpy())
 
         windows = line_windows(detector)
         visible = GRID_EDGES_KEV[:-1] >= DETECTOR_MIN_KEV[detector]
@@ -118,6 +148,7 @@ def main():
             "chance_share": float(chance),
             "enrichment": float(line_share.mean() / chance),
             "peak_attribution_kev_median": float(np.median(energy[maps.argmax(axis=1)])),
+            "share_above_1000kev": float(maps[:, energy > 1000].sum(axis=1).mean()),
         }
         confidences[detector] = np.where(p_u >= 0.5, p_u, 1 - p_u)
 
@@ -139,7 +170,7 @@ def main():
         ax.patch.set_visible(False)
         ax.legend(loc="upper right", fontsize=8)
         fig.tight_layout()
-        fig.savefig(OUT / f"{detector}_mean_attribution.png", dpi=110)
+        fig.savefig(out / f"{detector}_mean_attribution.png", dpi=110)
         plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(6, 3.5))
@@ -147,10 +178,10 @@ def main():
     ax.set(xlabel="probability of predicted class", ylabel="test spectra", title="Confidence distributions")
     ax.legend()
     fig.tight_layout()
-    fig.savefig(OUT / "confidence_distributions.png", dpi=110)
+    fig.savefig(out / "confidence_distributions.png", dpi=110)
     plt.close(fig)
 
-    (OUT / "summary.json").write_text(json.dumps(summary, indent=2))
+    (out / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
 
 
